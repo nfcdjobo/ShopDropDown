@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\StoreProductItemRequest;
 use App\Http\Requests\Admin\StoreProductRequest;
+use App\Http\Requests\Admin\UpdateProductItemRequest;
 use App\Http\Requests\Admin\UpdateProductRequest;
 use App\Models\Category;
 use App\Models\Product;
@@ -17,6 +18,7 @@ use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
 use Illuminate\View\View;
 use Throwable;
 
@@ -47,6 +49,7 @@ class ProductController extends Controller
         'proof_alt_texts',
         'delete_proofs',
         'existing_proofs',
+        'existing_images',
     ];
 
     /*
@@ -68,6 +71,7 @@ class ProductController extends Controller
             $query = Product::query()
                 ->sellable()
                 ->with('category', 'images')
+                ->withCount('variants')
                 ->latest();
 
             if ($q = $validated['q'] ?? null) {
@@ -131,6 +135,8 @@ class ProductController extends Controller
     {
         $data = $request->safe()->except(self::EXCLUDED_FROM_MASS_ASSIGNMENT);
 
+        $data = Product::normalizePaymentShipping($data);
+
         // Garde-fou : ce contrôleur ne crée jamais de sous-produit.
         unset($data['parent_id'], $data['package_role'], $data['package_sort_order']);
         if (($data['type'] ?? null) === Product::TYPE_ITEM) {
@@ -138,6 +144,9 @@ class ProductController extends Controller
         }
 
         unset($data['featured_image']); // traité séparément (fichier)
+        $data['variant_type'] = ($data['type'] ?? null) === Product::TYPE_PACKAGE ? null : ($data['variant_type'] ?? null);
+        // Couleur : produit simple seulement (pour un package, elle se règle sur chaque sous-produit)
+        $data['has_colors'] = ($data['type'] ?? null) !== Product::TYPE_PACKAGE && !empty($data['has_colors']);
 
         $uploadedPaths = []; // Fichiers à supprimer si rollback : [['disk' => , 'path' => ], …]
 
@@ -202,6 +211,8 @@ class ProductController extends Controller
                 'proofs',
                 'category',
                 'items.images',
+                'items.variants',
+                'variants',
                 'reviews',
                 'faqs',
             ]);
@@ -225,6 +236,8 @@ class ProductController extends Controller
     {
         $data = $request->safe()->except(self::EXCLUDED_FROM_MASS_ASSIGNMENT);
 
+        $data = Product::normalizePaymentShipping($data);
+
         // Empêche un changement involontaire de la hiérarchie via ce endpoint.
         unset($data['parent_id'], $data['package_role'], $data['package_sort_order']);
         if (($data['type'] ?? null) === Product::TYPE_ITEM) {
@@ -232,6 +245,17 @@ class ProductController extends Controller
         }
 
         unset($data['featured_image']); // remplacé plus bas si un nouveau fichier est envoyé
+
+        // Avec variantes (taille et/ou couleur), products.stock est la somme des variantes : on ne l'écrase jamais
+        $variantType = array_key_exists('variant_type', $data) ? $data['variant_type'] : $product->variant_type;
+        $hasColors   = array_key_exists('has_colors', $data) ? (bool) $data['has_colors'] : $product->has_colors;
+        if ($variantType !== null || $hasColors) {
+            unset($data['stock']);
+        }
+        if (($data['type'] ?? $product->type) === Product::TYPE_PACKAGE) {
+            $data['variant_type'] = null;
+            $data['has_colors']   = false;
+        }
 
         $uploadedPaths  = []; // Nouveaux fichiers — à supprimer si rollback
         $pendingDeletes = []; // Anciens fichiers — à supprimer seulement si commit réussi
@@ -259,6 +283,8 @@ class ProductController extends Controller
                     $this->deleteRowsKeepingFiles($product->images(), (array) $idsToDelete)
                 );
             }
+
+            $this->updateExistingImages($product, (array) $request->input('existing_images', []));
 
             $galleryPaths  = $this->syncGalleryImages($product, $request->file('gallery', []));
             $uploadedPaths = array_merge($uploadedPaths, $galleryPaths);
@@ -294,7 +320,7 @@ class ProductController extends Controller
                 ->with('success', 'Produit mis à jour.');
         } catch (Throwable $e) {
             DB::rollBack();
-            
+
             $this->cleanupUploadedFiles($uploadedPaths);
 
             Log::error('Erreur mise à jour produit', [
@@ -418,20 +444,7 @@ class ProductController extends Controller
         DB::beginTransaction();
 
         try {
-            // On garde une trace des fichiers à supprimer après commit
-            $filesToDelete = [];
-            if ($item->featured_image) {
-                $filesToDelete[] = $this->fileRef($item->featured_image_disk, $item->featured_image);
-            }
-
-            // Suppression de masse (sans événements de modèle) : les fichiers des images
-            // ne sont supprimés qu'après le commit, avec celui du featured_image.
-            $filesToDelete = array_merge(
-                $filesToDelete,
-                $this->fileRefsFrom($item->images()->getQuery())
-            );
-            $item->images()->forceDelete();
-            $item->forceDelete();
+            $filesToDelete = $this->purgeItem($item);
 
             DB::commit();
 
@@ -451,6 +464,145 @@ class ProductController extends Controller
 
             return back()->with('error', "Impossible de retirer ce sous-produit.");
         }
+    }
+
+
+    public function updateItem(UpdateProductItemRequest $request, Product $product, Product $item): RedirectResponse
+    {
+        abort_unless(
+            $product->isPackage() && $item->isItem() && $item->parent_id === $product->id,
+            404,
+            'Sous-produit introuvable dans ce package.'
+        );
+
+        $data = $request->safe()->only([
+            'name', 'short_description', 'description', 'video_url',
+            'package_role', 'package_sort_order', 'variant_type', 'has_colors',
+        ]);
+
+        if (array_key_exists('package_sort_order', $data) && $data['package_sort_order'] === null) {
+            unset($data['package_sort_order']);
+        }
+        // Un type de variante déjà utilisé ne peut pas changer (garde-fou aussi côté FormRequest).
+        if ($item->variants()->whereNotNull('value')->exists()) {
+            unset($data['variant_type']);
+        }
+        // Idem : la couleur reste active tant que des variantes en ont une
+        if ($item->variants()->whereNotNull('color')->exists()) {
+            unset($data['has_colors']);
+        }
+
+        $uploadedPaths  = [];
+        $pendingDeletes = [];
+
+        DB::beginTransaction();
+
+        try {
+            if ($featured = $request->file('featured_image')) {
+                if ($item->featured_image) {
+                    $pendingDeletes[] = $this->fileRef($item->featured_image_disk, $item->featured_image);
+                }
+                $stored = $this->media->store($featured, $item->id, ProductMediaStorage::FEATURED);
+                $uploadedPaths[] = $stored;
+                $data['featured_image']      = $stored['path'];
+                $data['featured_image_disk'] = $stored['disk'];
+            }
+
+            $item->update($data);
+
+            if ($ids = (array) $request->input('delete_images', [])) {
+                $pendingDeletes = array_merge(
+                    $pendingDeletes,
+                    $this->deleteRowsKeepingFiles($item->images(), $ids)
+                );
+            }
+
+            $this->updateExistingImages($item, (array) $request->input('existing_images', []));
+
+            $uploadedPaths = array_merge(
+                $uploadedPaths,
+                $this->syncGalleryImages($item, $request->file('gallery', []))
+            );
+
+            DB::commit();
+
+            $this->cleanupUploadedFiles($pendingDeletes);
+
+            return redirect()
+                ->route('admin.products.edit', $product)
+                ->with('success', 'Sous-produit mis à jour.');
+        } catch (Throwable $e) {
+            DB::rollBack();
+
+            $this->cleanupUploadedFiles($uploadedPaths);
+
+            Log::error('Erreur mise à jour sous-produit', [
+                'exception' => $e->getMessage(),
+                'trace'     => $e->getTraceAsString(),
+                'parent_id' => $product->id,
+                'item_id'   => $item->id,
+                'user_id'   => $this->getUserId(),
+            ]);
+
+            return back()->withInput()->with('error', "Impossible de modifier le sous-produit.");
+        }
+    }
+
+    public function destroyAllItems(Product $product): RedirectResponse
+    {
+        abort_unless($product->isPackage(), 404);
+
+        DB::beginTransaction();
+
+        try {
+            $files = [];
+            $count = 0;
+
+            foreach ($product->items()->get() as $item) {
+                $files = array_merge($files, $this->purgeItem($item));
+                $count++;
+            }
+
+            DB::commit();
+
+            $this->cleanupUploadedFiles($files);
+
+            return back()->with('success', $count > 0
+                ? "{$count} sous-produit(s) retiré(s) du package."
+                : 'Ce package ne contient aucun sous-produit.');
+        } catch (Throwable $e) {
+            DB::rollBack();
+
+            Log::error('Erreur suppression globale sous-produits', [
+                'exception' => $e->getMessage(),
+                'parent_id' => $product->id,
+                'user_id'   => $this->getUserId(),
+            ]);
+
+            return back()->with('error', "Impossible de retirer les sous-produits.");
+        }
+    }
+
+    /**
+     * Supprime définitivement un sous-produit (lignes) et retourne ses fichiers
+     * à effacer après commit. Les variantes (soft delete) sont retirées d'abord
+     * pour ne pas laisser d'orphelines.
+     *
+     * @return array<int, array{disk: string, path: string}>
+     */
+    private function purgeItem(Product $item): array
+    {
+        $files = [];
+        if ($item->featured_image) {
+            $files[] = $this->fileRef($item->featured_image_disk, $item->featured_image);
+        }
+        $files = array_merge($files, $this->fileRefsFrom($item->images()->getQuery()));
+
+        $item->images()->forceDelete();
+        $item->variants()->withTrashed()->forceDelete();
+        $item->forceDelete();
+
+        return $files;
     }
 
     /*
@@ -492,6 +644,41 @@ class ProductController extends Controller
         }
 
         return $uploadedPaths;
+    }
+
+    /**
+     * Met à jour alt_text / sort_order des images de galerie existantes
+     * (clé = UUID de l'image). Les images d'un autre produit sont ignorées.
+     *
+     * @param  array<string, array<string, mixed>>  $existing
+     */
+    private function updateExistingImages(Product $product, array $existing): void
+    {
+        $ids = array_values(array_filter(array_keys($existing), fn($id) => Str::isUuid((string) $id)));
+        if (empty($ids)) {
+            return;
+        }
+
+        $owned = $product->images()->whereIn('id', $ids)->get()->keyBy('id');
+
+        foreach ($existing as $id => $attrs) {
+            $image = $owned->get($id);
+            if (!$image || !is_array($attrs)) {
+                continue;
+            }
+
+            $update = [];
+            if (array_key_exists('alt_text', $attrs)) {
+                $update['alt_text'] = filled($attrs['alt_text']) ? $attrs['alt_text'] : null;
+            }
+            if (isset($attrs['sort_order']) && $attrs['sort_order'] !== '') {
+                $update['sort_order'] = (int) $attrs['sort_order'];
+            }
+
+            if ($update) {
+                $image->update($update);
+            }
+        }
     }
 
     /*

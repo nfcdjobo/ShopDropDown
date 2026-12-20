@@ -35,7 +35,6 @@ Dockerfile.apache2-php-fpm-full.v1
 deploy.conf
 data.csv
 
-
 .git
 .gitignore
 .env.*

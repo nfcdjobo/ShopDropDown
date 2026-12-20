@@ -16,6 +16,44 @@ use Illuminate\Support\Str;
  * Ce ne sont pas des UGC : c'est l'admin qui saisit l'identité fictive
  * et le contenu de l'avis pour rassurer les visiteurs sur la fiche produit.
  * Limite : Product::MAX_REVIEWS (3) par produit, appliquée côté Form Request.
+ *
+ * @property string $id
+ * @property string $product_id
+ * @property string $author_name
+ * @property string|null $author_location
+ * @property string|null $author_avatar
+ * @property int $rating
+ * @property string|null $title
+ * @property string $comment
+ * @property \Illuminate\Support\Carbon|null $reviewed_on
+ * @property int $sort_order
+ * @property bool $is_active
+ * @property \Illuminate\Support\Carbon|null $created_at
+ * @property \Illuminate\Support\Carbon|null $updated_at
+ * @property-read string|null $author_avatar_url
+ * @property-read string $author_initials
+ * @property-read string $formatted_reviewed_on
+ * @property-read int $stars
+ * @property-read \App\Models\Product|null $product
+ * @method static Builder<static>|ProductReview active()
+ * @method static Builder<static>|ProductReview newModelQuery()
+ * @method static Builder<static>|ProductReview newQuery()
+ * @method static Builder<static>|ProductReview ordered()
+ * @method static Builder<static>|ProductReview query()
+ * @method static Builder<static>|ProductReview whereAuthorAvatar($value)
+ * @method static Builder<static>|ProductReview whereAuthorLocation($value)
+ * @method static Builder<static>|ProductReview whereAuthorName($value)
+ * @method static Builder<static>|ProductReview whereComment($value)
+ * @method static Builder<static>|ProductReview whereCreatedAt($value)
+ * @method static Builder<static>|ProductReview whereId($value)
+ * @method static Builder<static>|ProductReview whereIsActive($value)
+ * @method static Builder<static>|ProductReview whereProductId($value)
+ * @method static Builder<static>|ProductReview whereRating($value)
+ * @method static Builder<static>|ProductReview whereReviewedOn($value)
+ * @method static Builder<static>|ProductReview whereSortOrder($value)
+ * @method static Builder<static>|ProductReview whereTitle($value)
+ * @method static Builder<static>|ProductReview whereUpdatedAt($value)
+ * @mixin \Eloquent
  */
 class ProductReview extends Model
 {

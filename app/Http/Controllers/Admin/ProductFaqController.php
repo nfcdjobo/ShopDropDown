@@ -4,12 +4,13 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\StoreProductFaqRequest;
+use App\Http\Requests\Admin\UpdateProductFaqRequest;
 use App\Models\Product;
 use App\Models\ProductFaq;
 use Illuminate\Http\RedirectResponse;
 
 /**
- * Gestion des questions fréquentes curatées par l'administrateur.
+ * FAQ d'un produit : ajout, modification, suppression individuelle et globale.
  */
 class ProductFaqController extends Controller
 {
@@ -22,8 +23,6 @@ class ProductFaqController extends Controller
         $data = $request->validated();
         $data['product_id'] = $product->id;
 
-        // sort_order auto-incrémenté également côté contrôleur (le hook du modèle
-        // le fait aussi, mais on garantit ici qu'il sera explicitement passé)
         if (empty($data['sort_order'])) {
             $data['sort_order'] = (int) $product->faqs()->max('sort_order') + 1;
         }
@@ -35,6 +34,23 @@ class ProductFaqController extends Controller
             ->with('success', 'Question publiée avec succès.');
     }
 
+    public function update(UpdateProductFaqRequest $request, Product $product, ProductFaq $faq): RedirectResponse
+    {
+        abort_unless($faq->product_id === $product->id, 404);
+
+        $data = $request->validated();
+
+        if (!array_key_exists('sort_order', $data) || $data['sort_order'] === null) {
+            unset($data['sort_order']);
+        }
+
+        $faq->update($data);
+
+        return redirect()
+            ->route('admin.products.edit', $product)
+            ->with('success', 'Question modifiée.');
+    }
+
     public function destroy(Product $product, ProductFaq $faq): RedirectResponse
     {
         abort_unless($faq->product_id === $product->id, 404);
@@ -44,5 +60,18 @@ class ProductFaqController extends Controller
         return redirect()
             ->route('admin.products.edit', $product)
             ->with('success', 'Question supprimée.');
+    }
+
+    public function destroyAll(Product $product): RedirectResponse
+    {
+        $count = 0;
+        $product->faqs()->get()->each(function (ProductFaq $faq) use (&$count) {
+            $faq->delete();
+            $count++;
+        });
+
+        return redirect()
+            ->route('admin.products.edit', $product)
+            ->with('success', $count > 0 ? "{$count} question(s) supprimée(s)." : 'Aucune question à supprimer.');
     }
 }

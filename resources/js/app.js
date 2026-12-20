@@ -1,4 +1,10 @@
 import Alpine from 'alpinejs';
+import './admin-image-compressor'; // images ≤ 500 Ko avant envoi (formulaires admin)
+
+// Éditeur de texte riche (Summernote) : chargé seulement si la page en a besoin
+if (document.querySelector('textarea[data-rich-text]')) {
+    import('./admin-rich-text');
+}
 
 window.Alpine = Alpine;
 Alpine.start();

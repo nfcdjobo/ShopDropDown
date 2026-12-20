@@ -23,6 +23,7 @@ class Banniere extends Model
         'telephone_principal',
         'telephone_secondaire',
         'frais_livraison_defaut',
+        'frais_expedition_defaut',
         'appliquer_frais_livraison_defaut',
         'email',
         'numero_whatsapp',
@@ -32,6 +33,7 @@ class Banniere extends Model
 
     protected $casts = [
         'frais_livraison_defaut' => 'integer',
+        'frais_expedition_defaut' => 'integer',
         'appliquer_frais_livraison_defaut' => 'boolean',
         'meta_pixel_ids' => 'array',
     ];

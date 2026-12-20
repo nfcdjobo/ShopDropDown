@@ -46,6 +46,7 @@ class BanniereController extends Controller
             'telephone_principal' => ['required', 'string', 'max:30'],
             'telephone_secondaire' => ['nullable', 'string', 'max:30'],
             'frais_livraison_defaut' => ['required', 'integer', 'min:0'],
+            'frais_expedition_defaut' => ['required', 'integer', 'min:0'],
             'appliquer_frais_livraison_defaut' => ['required', 'boolean'],
             'email' => ['required', 'email', 'max:100'],
             'numero_whatsapp' => ['nullable', 'string', 'max:30'],

@@ -9,8 +9,10 @@ use App\Http\Controllers\Admin\OrderController as AdminOrderController;
 use App\Http\Controllers\Admin\ProductController as AdminProductController;
 use App\Http\Controllers\Admin\ProductFaqController;
 use App\Http\Controllers\Admin\ProductReviewController;
+use App\Http\Controllers\Admin\ProductVariantController;
 use App\Http\Controllers\Admin\UserController;
 use App\Http\Controllers\Auth\PasswordChangeController;
+use App\Http\Controllers\Auth\TwoFactorController;
 use App\Http\Controllers\CartController;
 use App\Http\Controllers\CheckoutController;
 use App\Http\Controllers\Customer\DashboardController as CustomerDashboardController;
@@ -19,6 +21,9 @@ use App\Http\Controllers\LandingController;
 use App\Http\Controllers\PwaController;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Route;
+
+use App\Http\Controllers\Admin\VisitorController;
+use App\Http\Controllers\VisitorTrackingController;
 
 /*
 |--------------------------------------------------------------------------
@@ -42,6 +47,37 @@ Route::get('/sw.js', function () {
 
 // avant : /catalogue/{product:slug}
 Route::get('/v3dz-k8m/{product:slug}', [LandingController::class, 'show'])->name('products.show');
+
+
+
+
+
+
+
+
+
+
+/*
+|--------------------------------------------------------------------------
+| Suivi des visiteurs — chargé par VisitorTrackingServiceProvider
+|--------------------------------------------------------------------------
+*/
+
+// Réception des actions envoyées par le navigateur (sans jeton CSRF, voir le provider)
+Route::middleware(['web', 'throttle:visitor-tracking'])
+    ->post('/vt/collect', [VisitorTrackingController::class, 'collect'])
+    ->name('visitor-tracking.collect');
+
+// Back-office : statistiques des visiteurs et des produits
+Route::middleware(['web', 'auth', 'is.admin', 'must.change.password'])
+    ->prefix('z9qz-e3m/r6vz-k2w')
+    ->name('admin.visitors.')
+    ->controller(VisitorController::class)
+    ->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::get('/{device}', 'show')->name('show')->whereUuid('device');
+        Route::get('/p4dz-h9m/{product}', 'product')->name('product')->whereUuid('product'); // statistiques d'un produit
+    });
 
 
 
@@ -71,6 +107,15 @@ Route::prefix('k2pz-dz1')->name('checkout.')->group(function () {
     Route::post('/lx3m-q7w', [CheckoutController::class, 'storeAsGuest'])->name('guest');
     Route::post('/p9rz-n4k', [CheckoutController::class, 'loginAsExistingCustomer'])->name('login');
     Route::post('/',         [CheckoutController::class, 'storeAsAuthenticated'])->middleware('auth')->name('store');
+
+    // Double authentification (code reçu par email) après le login checkout
+    Route::middleware('guest')->prefix('o6fz-r3w')->name('two-factor.')
+        ->controller(TwoFactorController::class)->group(function () {
+            Route::get('/',          'show')->defaults('context', 'checkout')->name('show');
+            Route::post('/',         'verify')->defaults('context', 'checkout')->name('verify');
+            Route::post('/r1sz-n8d', 'resend')->defaults('context', 'checkout')->name('resend');
+            Route::post('/c4xz-p2m', 'cancel')->defaults('context', 'checkout')->name('cancel');
+        });
 });
 
 /*
@@ -99,6 +144,14 @@ Route::prefix('z9qz-e3m')->name('admin.')->group(function () {
         // avant : /admin/login (hors du préfixe) puis /login. Nom final : 'admin.login'
         Route::get('/a3lz-w9v',  [AdminAuthController::class, 'showLogin'])->name('login');
         Route::post('/a3lz-w9v', [AdminAuthController::class, 'login'])->name('login.post');
+
+        // Double authentification (code reçu par email) — étape obligatoire après le mot de passe
+        Route::prefix('o2tz-k7v')->name('two-factor.')->controller(TwoFactorController::class)->group(function () {
+            Route::get('/',          'show')->defaults('context', 'admin')->name('show');
+            Route::post('/',         'verify')->defaults('context', 'admin')->name('verify');
+            Route::post('/r1sz-n8d', 'resend')->defaults('context', 'admin')->name('resend');
+            Route::post('/c4xz-p2m', 'cancel')->defaults('context', 'admin')->name('cancel');
+        });
 
         // avant : /mot-de-passe-oublie
         Route::get('/f7kz-m2y',  [AdminAuthController::class, 'showForgotPassword'])->name('password.forgot');
@@ -137,15 +190,26 @@ Route::prefix('z9qz-e3m')->name('admin.')->group(function () {
         // Sous-produits du package (avant : products/{product}/items)
         Route::post('d1wz-u4n/{product}/s3kz-a7j', [AdminProductController::class, 'storeItem'])->name('products.items.store');
         Route::delete('d1wz-u4n/{product}/s3kz-a7j/{item}', [AdminProductController::class, 'destroyItem'])->name('products.items.destroy');
+        Route::put('d1wz-u4n/{product}/s3kz-a7j/{item}', [AdminProductController::class, 'updateItem'])->name('products.items.update');
+        Route::delete('d1wz-u4n/{product}/s3kz-a7j', [AdminProductController::class, 'destroyAllItems'])->name('products.items.destroy-all');
 
         // Avis curatés (avant : products/{product}/reviews)
         Route::post('d1wz-u4n/{product}/t8hz-n5v', [ProductReviewController::class, 'store'])->name('products.reviews.store');
         Route::delete('d1wz-u4n/{product}/t8hz-n5v/{review}', [ProductReviewController::class, 'destroy'])->name('products.reviews.destroy');
+        Route::put('d1wz-u4n/{product}/t8hz-n5v/{review}', [ProductReviewController::class, 'update'])->name('products.reviews.update');
+        Route::delete('d1wz-u4n/{product}/t8hz-n5v', [ProductReviewController::class, 'destroyAll'])->name('products.reviews.destroy-all');
 
         // FAQs (avant : products/{product}/faqs)
         Route::post('d1wz-u4n/{product}/w4rz-y2e', [ProductFaqController::class, 'store'])->name('products.faqs.store');
         Route::delete('d1wz-u4n/{product}/w4rz-y2e/{faq}', [ProductFaqController::class, 'destroy'])->name('products.faqs.destroy');
+        Route::put('d1wz-u4n/{product}/w4rz-y2e/{faq}', [ProductFaqController::class, 'update'])->name('products.faqs.update');
+        Route::delete('d1wz-u4n/{product}/w4rz-y2e', [ProductFaqController::class, 'destroyAll'])->name('products.faqs.destroy-all');
 
+
+        // Tailles / pointures d'un produit simple ou d'un sous-produit (avant : products/{product}/variants)
+        Route::post('d1wz-u4n/{product}/v6dz-m3k', [ProductVariantController::class, 'store'])->name('products.variants.store');
+        Route::put('d1wz-u4n/{product}/v6dz-m3k/{variant}', [ProductVariantController::class, 'update'])->name('products.variants.update')->whereUuid('variant');
+        Route::delete('d1wz-u4n/{product}/v6dz-m3k/{variant}', [ProductVariantController::class, 'destroy'])->name('products.variants.destroy')->whereUuid('variant');
 
         // Catégories
         Route::resource('j8cz-v2s', AdminCategoryController::class)->names('categories')->parameters(['j8cz-v2s' => 'category']);
@@ -223,6 +287,9 @@ Route::post('/s9tz-v6k', function () {
 
     request()->session()->regenerateToken();
 
-    return redirect()->route('admin.login');
+    return redirect()->route('home');
 
 })->middleware('auth')->name('logout');
+
+
+// require __DIR__.'/payment.php';

@@ -6,7 +6,7 @@
 <div id="pwa-banner" role="dialog" aria-live="polite" aria-labelledby="pwa-title" style="display:none;bottom:calc(.75rem + env(safe-area-inset-bottom, 0px))"
     class="fixed inset-x-3 z-[60] sm:inset-x-auto sm:right-5 sm:max-w-sm">
     <div class="bg-white rounded-2xl shadow-soft ring-1 ring-ink/10 p-4 flex items-start gap-3">
-        <img src="{{ asset('images/icons/icon-192.png') }}" alt="" width="48" height="48"
+        <img src="{{ Storage::url($banniere?->logo ?? 'images/icons/icon-192.png') }}" alt="" width="48" height="48"
             class="w-12 h-12 rounded-xl flex-none">
 
         <div class="flex-1 min-w-0">

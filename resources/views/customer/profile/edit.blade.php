@@ -13,8 +13,8 @@
             <i class="fa-solid fa-arrow-left text-sm text-ink-muted"></i>
         </a>
         <div>
-            <p class="text-xs uppercase tracking-widest text-terracotta-500 font-bold">Espace client</p>
-            <h1 class="font-display text-3xl font-semibold tracking-tight">Mon profil</h1>
+            <p class="eyebrow text-terracotta-600">Espace client</p>
+            <h1 class="font-display text-3xl font-bold tracking-tight">Mon profil</h1>
         </div>
     </div>
 

@@ -8,6 +8,44 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
+/**
+ * @property string $id
+ * @property string $user_id
+ * @property string|null $label
+ * @property string $full_name
+ * @property string $phone
+ * @property string $country
+ * @property string $city
+ * @property string|null $commune
+ * @property string $address_line_1
+ * @property string|null $address_line_2
+ * @property string|null $postal_code
+ * @property string|null $delivery_notes
+ * @property bool $is_default
+ * @property \Illuminate\Support\Carbon|null $created_at
+ * @property \Illuminate\Support\Carbon|null $updated_at
+ * @property-read string $full_address
+ * @property-read \App\Models\User|null $user
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Address newModelQuery()
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Address newQuery()
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Address query()
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Address whereAddressLine1($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Address whereAddressLine2($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Address whereCity($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Address whereCommune($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Address whereCountry($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Address whereCreatedAt($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Address whereDeliveryNotes($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Address whereFullName($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Address whereId($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Address whereIsDefault($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Address whereLabel($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Address wherePhone($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Address wherePostalCode($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Address whereUpdatedAt($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Address whereUserId($value)
+ * @mixin \Eloquent
+ */
 class Address extends Model
 {
     use HasFactory, HasUuids;

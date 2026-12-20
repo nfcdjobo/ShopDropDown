@@ -1,0 +1,305 @@
+<?php
+
+use App\Enums\UserRole;
+use App\Models\Product;
+use App\Models\User;
+use App\Models\VisitorDevice;
+use App\Models\VisitorEvent;
+use App\Models\VisitorPageView;
+use App\Models\VisitorSession;
+use App\Services\VisitorTracking\UserAgentParser;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+
+uses(RefreshDatabase::class);
+
+const VT_ANDROID_UA = 'Mozilla/5.0 (Linux; Android 13; SM-A515F) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36';
+
+beforeEach(function () {
+    $this->withoutVite();
+    $this->withHeader('User-Agent', VT_ANDROID_UA);
+});
+
+function vtUser(UserRole $role): User
+{
+    return User::query()->forceCreate([
+        'first_name' => 'Awa',
+        'last_name'  => 'Koné',
+        'email'      => 'vt' . uniqid() . '@example.com',
+        'password'   => 'secret-123',
+        'role'       => $role,
+        'is_active'  => true,
+    ]);
+}
+
+function vtProduct(array $attrs = []): Product
+{
+    return Product::query()->forceCreate(array_merge([
+        'name'      => 'Robe wax Abidjan',
+        'slug'      => 'robe-wax-' . uniqid(),
+        'price'     => 15000,
+        'stock'     => 20,
+        'is_active' => true,
+    ], $attrs));
+}
+
+/** Envoie un lot d'événements comme le ferait navigator.sendBeacon */
+function vtCollect($test, ?string $cookie, array $payload)
+{
+    // Cookie chiffré comme le ferait Laravel dans le navigateur
+    $cookies = $cookie ? ['ads_vid' => encrypt(\Illuminate\Cookie\CookieValuePrefix::create('ads_vid', app('encrypter')->getKey()) . $cookie, false)] : [];
+
+    return $test->call('POST', '/vt/collect', [], $cookies, [], ['CONTENT_TYPE' => 'text/plain'], json_encode($payload));
+}
+
+it('enregistre l\'appareil, la visite et la page, injecte le script et pose le cookie', function () {
+    $response = $this->get(route('home'));
+
+    $response->assertOk();
+    $response->assertSee('js/visitor-tracker.js', false);
+    $response->assertCookie('ads_vid');
+
+    $device = VisitorDevice::sole();
+    expect($device->device_type)->toBe('mobile')
+        ->and($device->os_name)->toBe('Android')
+        ->and($device->os_version)->toBe('13')
+        ->and($device->device_brand)->toBe('Samsung')
+        ->and($device->device_model)->toBe('SM-A515F')
+        ->and($device->browser_name)->toBe('Chrome')
+        ->and($device->visits_count)->toBe(1)
+        ->and($device->page_views_count)->toBe(1);
+
+    $pv = VisitorPageView::sole();
+    expect($pv->route_name)->toBe('home');
+    $response->assertSee('data-pv="' . $pv->id . '"', false);
+});
+
+it('reconnaît l\'appareil grâce au cookie et regroupe les pages dans la même visite', function () {
+    $key = $this->get(route('home'))->getCookie('ads_vid')->getValue();
+
+    $this->withCookie('ads_vid', $key)->get(route('cart.index'))->assertOk();
+
+    expect(VisitorDevice::count())->toBe(1)
+        ->and(VisitorSession::count())->toBe(1)
+        ->and(VisitorPageView::count())->toBe(2)
+        ->and(VisitorDevice::sole()->visitor_key)->toBe($key);
+});
+
+it('enregistre le temps passé, le défilement et l\'appareil envoyés par le navigateur', function () {
+    $this->get(route('home'));
+    $device = VisitorDevice::sole();
+    $pv = VisitorPageView::sole();
+
+    vtCollect($this, $device->visitor_key, [
+        'pv'     => $pv->id,
+        'device' => ['screen_w' => 412, 'screen_h' => 915, 'dpr' => 2.625, 'language' => 'fr-FR', 'touch' => true],
+        'page'   => ['title' => 'Accueil', 'max_scroll' => 80, 'duration_ms' => 12000],
+        'events' => [
+            ['t' => 'page_load', 'ts' => now()->getTimestampMs(), 'd' => ['navigation' => 'navigate']],
+            ['t' => 'click', 'l' => 'div.header > a'],                 // type inconnu : ignoré
+            ['t' => 'product_action', 'l' => 'Ajouter au panier'],     // pas sur une fiche produit : ignoré
+        ],
+    ])->assertNoContent();
+
+    expect(VisitorEvent::pluck('type')->all())->toBe(['page_load']);
+
+    $device->refresh();
+    $pv->refresh();
+    expect($device->screen_width)->toBe(412)
+        ->and($device->language)->toBe('fr-FR')
+        ->and($pv->title)->toBe('Accueil')
+        ->and($pv->max_scroll_percent)->toBe(80)
+        ->and($pv->duration_ms)->toBe(12000);
+});
+
+it('rattache la fiche produit et ses clics au produit', function () {
+    $product = vtProduct();
+
+    $response = $this->get(route('products.show', $product->slug))->assertOk();
+    $response->assertSee('data-product-page="1"', false);
+
+    $pv = VisitorPageView::sole();
+    expect($pv->product_id)->toBe($product->id);
+
+    vtCollect($this, VisitorDevice::sole()->visitor_key, [
+        'pv'     => $pv->id,
+        'events' => [
+            ['t' => 'product_action', 'l' => 'Ajouter au panier'],
+            ['t' => 'product_option', 'l' => 'M'],
+        ],
+    ]);
+
+    expect(VisitorEvent::where('product_id', $product->id)->pluck('label')->all())->toBe(['Ajouter au panier', 'M']);
+});
+
+it('compte l\'ouverture d\'un produit depuis le catalogue', function () {
+    $product = vtProduct();
+    $this->get(route('home'));
+    $pv = VisitorPageView::sole();
+
+    vtCollect($this, VisitorDevice::sole()->visitor_key, [
+        'pv'     => $pv->id,
+        'events' => [
+            ['t' => 'product_open', 'l' => 'Robe wax Abidjan', 'd' => ['slug' => $product->slug]],
+            ['t' => 'product_open', 'l' => 'Inconnu', 'd' => ['slug' => 'produit-inexistant']],
+        ],
+    ]);
+
+    $event = VisitorEvent::sole();
+    expect($event->type)->toBe('product_open')
+        ->and($event->product_id)->toBe($product->id)
+        ->and($event->visitor_page_view_id)->toBe($pv->id);
+});
+
+it('enregistre la recherche tapée dans la boutique', function () {
+    $this->get(route('home', ['q' => '  Robe   WAX ']));
+
+    expect(VisitorPageView::sole()->search_term)->toBe('robe wax');
+});
+
+it('refuse les actions envoyées pour la page d\'un autre appareil', function () {
+    $this->get(route('home'));
+    $pv = VisitorPageView::sole();
+
+    vtCollect($this, '9f1c2b7e-1111-4222-8333-444455556666', [
+        'pv' => $pv->id, 'events' => [['t' => 'page_load']],
+    ])->assertNoContent();
+
+    expect(VisitorEvent::count())->toBe(0);
+});
+
+it('ne suit jamais un administrateur connecté', function () {
+    $admin = vtUser(UserRole::Admin);
+
+    $this->actingAs($admin)->get(route('home'))
+        ->assertOk()
+        ->assertDontSee('js/visitor-tracker.js', false);
+
+    $this->actingAs($admin)->get(route('admin.dashboard'))->assertOk();
+
+    expect(VisitorDevice::count())->toBe(0)
+        ->and(VisitorPageView::count())->toBe(0)
+        ->and(VisitorEvent::count())->toBe(0);
+});
+
+it('ignore les actions envoyées par un administrateur connecté', function () {
+    $this->get(route('home'));
+    $device = VisitorDevice::sole();
+    $pv = VisitorPageView::sole();
+
+    $this->actingAs(vtUser(UserRole::SuperAdmin));
+    vtCollect($this, $device->visitor_key, ['pv' => $pv->id, 'events' => [['t' => 'page_load']]])->assertNoContent();
+
+    expect(VisitorEvent::count())->toBe(0);
+});
+
+it('rattache l\'appareil au client connecté', function () {
+    $customer = vtUser(UserRole::Customer);
+
+    $this->actingAs($customer)->get(route('home'))->assertOk();
+
+    expect(VisitorDevice::sole()->user_id)->toBe($customer->id)
+        ->and(VisitorPageView::sole()->user_id)->toBe($customer->id);
+});
+
+it('enregistre l\'ajout au panier du produit, et rien pour les autres envois de formulaire', function () {
+    $product = vtProduct();
+    $key = $this->get(route('home'))->getCookie('ads_vid')->getValue();
+
+    $this->withCookie('ads_vid', $key)
+        ->withCredentials()->postJson(route('cart.store'), ['product_id' => $product->id, 'quantity' => 2], ['Referer' => url('/')])
+        ->assertSuccessful();
+
+    $this->withCookie('ads_vid', $key)
+        ->post(route('checkout.login'), ['email' => 'client@example.com', 'password' => 'mon-secret'], ['Referer' => url('/')]);
+
+    $event = VisitorEvent::sole();
+    expect($event->type)->toBe('add_to_cart')
+        ->and($event->product_id)->toBe($product->id)
+        ->and($event->data['quantity'])->toBe(2)
+        ->and($event->visitor_page_view_id)->toBe(VisitorPageView::sole()->id);
+});
+
+it('masque le jeton dans l\'URL de réinitialisation du mot de passe', function () {
+    $this->get('/n8rz-b2q/jeton-tres-secret-123');
+
+    expect(VisitorPageView::sole()->path)->not->toContain('jeton-tres-secret-123')
+        ->toContain('[masqué]');
+});
+
+it('reconnaît les robots sans leur poser de cookie et réutilise le même appareil', function () {
+    $ua = 'Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)';
+
+    $this->withHeader('User-Agent', $ua)->get(route('home'))->assertCookieMissing('ads_vid');
+    $this->withHeader('User-Agent', $ua)->get(route('home'));
+
+    $device = VisitorDevice::sole();
+    expect($device->is_bot)->toBeTrue()
+        ->and($device->device_type)->toBe('bot')
+        ->and($device->page_views_count)->toBe(2);
+});
+
+it('affiche les statistiques des produits et le parcours dans le back-office', function () {
+    $product = vtProduct(['name' => 'Sac en pagne']);
+    $key = $this->get(route('home'))->getCookie('ads_vid')->getValue();
+    $home = VisitorPageView::sole();
+    vtCollect($this, $key, ['pv' => $home->id, 'page' => ['duration_ms' => 30000, 'max_scroll' => 60],
+        'events' => [['t' => 'product_open', 'l' => 'Sac en pagne', 'd' => ['slug' => $product->slug]]]]);
+
+    $this->withCookie('ads_vid', $key)->get(route('products.show', $product->slug))->assertOk();
+    $fiche = VisitorPageView::where('product_id', $product->id)->sole();
+    vtCollect($this, $key, ['pv' => $fiche->id, 'page' => ['duration_ms' => 95000, 'max_scroll' => 90],
+        'events' => [['t' => 'product_action', 'l' => 'Commander sur WhatsApp']]]);
+    $this->withCookie('ads_vid', $key)->withCredentials()->postJson(route('cart.store'), ['product_id' => $product->id], ['Referer' => route('products.show', $product->slug)]);
+
+    $admin = vtUser(UserRole::Admin);
+    $device = VisitorDevice::sole();
+
+    $this->actingAs($admin)->get(route('admin.visitors.index'))
+        ->assertOk()
+        ->assertSee('Sac en pagne')
+        ->assertSee('Accueil / catalogue')
+        ->assertSee('1 min 35 s');      // temps moyen sur la fiche
+
+    $this->actingAs($admin)->get(route('admin.visitors.index', ['sort' => 'clicks', 'period' => 'today']))->assertOk();
+
+    $this->actingAs($admin)->get(route('admin.visitors.product', $product->id))
+        ->assertOk()
+        ->assertSee('Commander sur WhatsApp')
+        ->assertSee('Accueil / catalogue');
+
+    $this->actingAs($admin)->get(route('admin.visitors.show', $device))
+        ->assertOk()
+        ->assertSee('Fiche produit : Sac en pagne')
+        ->assertSee('A ouvert le produit « Sac en pagne »', false)
+        ->assertSee('A ajouté au panier « Sac en pagne »', false)
+        ->assertDontSee('div.')
+        ->assertDontSee('selector');
+
+    // Consulter le back-office n'ajoute rien au suivi
+    expect(VisitorPageView::count())->toBe(2);
+});
+
+it('refuse les écrans du back-office aux clients', function () {
+    $this->actingAs(vtUser(UserRole::Customer))
+        ->get(route('admin.visitors.index'))
+        ->assertForbidden();
+});
+
+it('lit correctement les principaux User-Agent', function () {
+    $p = new UserAgentParser();
+
+    $iphone = $p->parse('Mozilla/5.0 (iPhone; CPU iPhone OS 17_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.1 Mobile/15E148 Safari/604.1');
+    expect($iphone)->toMatchArray(['device_type' => 'mobile', 'device_brand' => 'Apple', 'os_name' => 'iOS', 'os_version' => '17.1', 'browser_name' => 'Safari']);
+
+    $windows = $p->parse('Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36 Edg/120.0.0.0');
+    expect($windows)->toMatchArray(['device_type' => 'desktop', 'os_name' => 'Windows', 'browser_name' => 'Edge']);
+
+    $tecno = $p->parse('Mozilla/5.0 (Linux; Android 12; TECNO KI5q Build/SP1A.210812.016) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/119.0.0.0 Mobile Safari/537.36');
+    expect($tecno)->toMatchArray(['device_type' => 'mobile', 'device_brand' => 'Tecno', 'device_model' => 'TECNO KI5q']);
+
+    $facebook = $p->parse('Mozilla/5.0 (Linux; Android 11; Infinix X6812B; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/119.0.0.0 Mobile Safari/537.36 [FB_IAB/FB4A;FBAV/440.0.0.0;]');
+    expect($facebook)->toMatchArray(['browser_name' => 'Facebook', 'device_brand' => 'Infinix']);
+
+    $tablet = $p->parse('Mozilla/5.0 (Linux; Android 13; SM-X200) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36');
+    expect($tablet['device_type'])->toBe('tablet');
+});

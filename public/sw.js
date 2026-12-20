@@ -7,7 +7,7 @@
  * via /sw.js?logo=<url>. L'image en dur (FALLBACK_LOGO) ne sert que si la bannière
  * n'a pas de logo, ou si le fichier du logo est introuvable. */
 
-const VERSION      = 'v2';
+const VERSION      = 'v3';
 const STATIC_CACHE = 'sd-static-' + VERSION;
 const IMAGE_CACHE  = 'sd-images-' + VERSION;
 const FONT_CACHE   = 'sd-fonts-' + VERSION;

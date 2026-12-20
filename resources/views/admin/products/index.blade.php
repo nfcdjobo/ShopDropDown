@@ -145,6 +145,9 @@
                                             @endif
                                         </div>
                                         <p class="text-xs text-ink-muted truncate font-mono">{{ $product->sku ?? $product->slug }}</p>
+                                        @if($product->hasVariants())
+                                            <p class="text-[11px] text-ink-muted">{{ $product->variants_count }} variante{{ $product->variants_count > 1 ? 's' : '' }} · {{ $product->variantsLabel() }}</p>
+                                        @endif
                                     </div>
                                 </div>
                             </td>

@@ -1,0 +1,15 @@
+<?php
+
+use Illuminate\Foundation\Testing\RefreshDatabase;
+
+// RefreshDatabase : la page d'accueil enregistre une visite (suivi des visiteurs) ;
+// sans transaction, ces lignes resteraient en base et fausseraient les tests suivants.
+uses(RefreshDatabase::class);
+
+test('the application returns a successful response', function () {
+    $this->withoutVite();
+
+    $response = $this->get('/');
+
+    $response->assertStatus(200);
+});

@@ -1,4 +1,5 @@
 <?php
+// 2026_04_19_100003_create_categories_table.php
 
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
@@ -13,8 +14,6 @@ return new class extends Migration
             $table->string('name');
             $table->string('slug')->unique();
             $table->text('description')->nullable();
-
-
 
             $table->string('image')->nullable();
             $table->boolean('is_active')->default(true)->index();

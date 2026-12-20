@@ -10,6 +10,7 @@ use App\Models\Product;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
 /**
@@ -42,17 +43,30 @@ class CartController extends Controller
         $product = Product::findOrFail($request->validated('product_id'));
         $quantity = $request->quantity();
 
-        if (!$product->canBeOrdered($quantity)) {
+        // Choix de taille / pointure : variants[product_id] = variant_id
+        $request->validate([
+            'variants'   => ['nullable', 'array'],
+            'variants.*' => ['uuid'],
+        ]);
+        $choices = (array) $request->input('variants', []);
+
+        try {
+            $product->resolveSelection($choices);
+        } catch (ValidationException $e) {
+            return $this->respond($request, success: false, message: $e->validator->errors()->first('variants'), status: 422);
+        }
+
+        if (!$product->canBeOrdered($quantity, $choices)) {
             return $this->respond(
                 $request,
                 success: false,
-                message: "Produit indisponible dans la quantité demandée.",
+                message: "Produit indisponible dans la quantité ou la taille demandée.",
                 status: 422,
             );
         }
 
         $cart = $this->getCart->handle($request);
-        $cart->addProduct($product, $quantity);
+        $cart->addProduct($product, $quantity, $choices);
         $cart->refresh()->load('items');
 
         return $this->respond(
@@ -84,11 +98,11 @@ class CartController extends Controller
             $item->delete();
         } else {
             $product = $item->product;
-            if ($product && !$product->canBeOrdered($quantity)) {
+            if ($product && !$product->canBeOrdered($quantity, $item->options['variants'] ?? [])) {
                 return $this->respond(
                     $request,
                     success: false,
-                    message: "Stock insuffisant pour « {$product->name} ».",
+                    message: "Stock insuffisant ou taille indisponible pour « {$product->name} ».",
                     status: 422,
                 );
             }

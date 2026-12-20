@@ -3,6 +3,7 @@
 namespace App\Http\Requests\Admin;
 
 use App\Http\Requests\Admin\Concerns\ProductImageRules;
+use App\Support\RichText;
 use App\Models\Product;
 use Illuminate\Contracts\Validation\Validator;
 use Illuminate\Foundation\Http\FormRequest;
@@ -35,7 +36,7 @@ class StoreProductItemRequest extends FormRequest
 
             // Contenu
             'short_description' => ['nullable', 'string', 'max:500'],
-            'description'       => ['nullable', 'string', 'max:10000'],
+            'description'       => ['nullable', 'string', 'max:60000'],
             'video_url'         => ['nullable', 'url', 'max:500'],
 
             // Rôle dans le package
@@ -49,6 +50,10 @@ class StoreProductItemRequest extends FormRequest
             'featured_image'  => ['nullable', ...$this->imageFileRules()],
             'gallery'         => ['nullable', 'array', 'max:10'],
             'gallery.*'       => $this->imageFileRules(),
+
+            // Taille ou pointure à choisir par le client (null = rien à choisir)
+            'variant_type'    => ['nullable', 'in:taille,pointure'],
+            'has_colors'      => ['nullable', 'boolean'],
 
             // Attributs flexibles (taille, couleur…) — optionnels
             'attributes'      => ['nullable', 'array'],
@@ -103,7 +108,14 @@ class StoreProductItemRequest extends FormRequest
      */
     protected function prepareForValidation(): void
     {
+        // Éditeur Summernote : HTML filtré (liste blanche), éditeur vide => null. Champ absent : inchangé.
+        if ($this->has('description')) {
+            $this->merge(['description' => RichText::clean(is_string($this->description) ? $this->description : null)]);
+        }
+
         $this->merge([
+            'variant_type'      => $this->filled('variant_type') ? $this->variant_type : null,
+            'has_colors'        => $this->boolean('has_colors'),
             'name'              => is_string($this->name) ? trim($this->name) : $this->name,
             'short_description' => is_string($this->short_description) ? trim($this->short_description) : $this->short_description,
             'video_url'         => is_string($this->video_url) ? trim($this->video_url) : $this->video_url,

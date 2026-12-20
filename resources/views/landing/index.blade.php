@@ -14,40 +14,68 @@
 
 @php
     // Classes des pastilles de catégories
-    $chipBase   = 'shrink-0 inline-flex items-center h-9 px-4 rounded-full text-sm font-medium transition-colors whitespace-nowrap';
-    $chipActive = 'bg-ink text-ivory-50';
-    $chipIdle   = 'bg-ivory-100 hover:bg-ivory-200';
+    $chipBase   = 'shrink-0 inline-flex items-center h-9 px-4 rounded-full text-sm font-semibold transition-all whitespace-nowrap';
+    $chipActive = 'bg-terracotta-600 text-white shadow-[0_8px_20px_-10px_rgba(194,65,12,.9)]';
+    $chipIdle   = 'bg-white text-ink-soft ring-1 ring-ink/10 hover:ring-terracotta-400 hover:text-terracotta-600';
+    // Version claire (état vide du catalogue)
+    $chipLight  = 'bg-white ring-1 ring-ink/10 hover:ring-terracotta-400 hover:text-terracotta-600';
 
     $whatsappLink = isset($banniere) ? ($banniere->lien_whatsapp ?? null) : null;
 @endphp
 
-{{-- =============== RECHERCHE + CATÉGORIES =============== --}}
-<section class="bg-white border-b border-ink/5">
-    <div class="max-w-7xl mx-auto px-4 lg:px-10 py-4 lg:py-6">
+{{-- =============== HERO : recherche + catégories + carrousel =============== --}}
+<section class="relative bg-ivory-50 overflow-hidden">
+    {{-- Décor : halos orange + carrés arrondis (forme du logo) --}}
+    <div class="absolute inset-0 bg-dots-ink opacity-60 mask-fade-y pointer-events-none" aria-hidden="true"></div>
+    <div class="absolute -top-40 -right-32 w-[34rem] h-[34rem] rounded-full bg-terracotta-200/50 blur-3xl pointer-events-none" aria-hidden="true"></div>
+    <div class="absolute -bottom-48 -left-40 w-[30rem] h-[30rem] rounded-full bg-terracotta-100/70 blur-3xl pointer-events-none" aria-hidden="true"></div>
+    <span class="hidden lg:block absolute top-16 left-[6%] w-6 h-6 rounded-[30%] bg-terracotta-600/90 rotate-12 animate-float pointer-events-none" aria-hidden="true"></span>
+    <span class="hidden lg:block absolute top-40 right-[7%] w-4 h-4 rounded-[30%] border-2 border-terracotta-500 -rotate-12 animate-float pointer-events-none" style="animation-delay:1.2s" aria-hidden="true"></span>
 
+    <div class="relative max-w-7xl mx-auto px-4 lg:px-10 {{ $isFiltered ? 'py-6 lg:py-8' : 'pt-8 lg:pt-12 pb-10 lg:pb-14' }}">
+
+        @unless($isFiltered)
+            <div class="text-center max-w-3xl mx-auto mb-6 lg:mb-8">
+                <p class="drop-badge animate-drop">
+                    <i class="fa-solid fa-angles-down" aria-hidden="true"></i>
+                    Bienvenue chez {{ $banniere?->appelation ?? 'Shop DropDown' }}
+                </p>
+                <h1 class="mt-4 font-display font-extrabold text-[2.1rem] sm:text-5xl lg:text-[4.2rem] leading-[1.02] tracking-tight text-ink">
+                    Le meilleur de la boutique,
+                    <span class="relative inline-block text-terracotta-600">
+                        livré chez vous.
+                        <svg class="absolute left-0 -bottom-2 lg:-bottom-3 w-full h-3 lg:h-4 text-terracotta-300" viewBox="0 0 300 12" preserveAspectRatio="none" aria-hidden="true"><path d="M2 9c60-6 140-8 296-3" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round"/></svg>
+                    </span>
+                </h1>
+                <p class="mt-5 text-sm lg:text-lg text-ink-muted">Commandez en quelques secondes, payez à la livraison. Partout en Côte d'Ivoire.</p>
+            </div>
+        @endunless
+
+        {{-- Recherche --}}
         <form method="GET" action="{{ route('home') }}" role="search"
-              class="flex items-stretch rounded-full ring-2 ring-ink focus-within:ring-terracotta-500 overflow-hidden bg-white transition">
+              class="group relative max-w-3xl mx-auto flex items-stretch rounded-full p-1.5 bg-white shadow-[0_24px_50px_-28px_rgba(31,20,14,.45)] ring-1 ring-ink/10 focus-within:ring-2 focus-within:ring-terracotta-500 transition">
             @if($activeCategory)
                 <input type="hidden" name="categorie" value="{{ $activeCategory->id }}">
             @endif
             <label for="q" class="sr-only">Rechercher un produit</label>
-            <i class="fa-solid fa-magnifying-glass self-center ml-4 text-ink-muted" aria-hidden="true"></i>
+            <i class="fa-solid fa-magnifying-glass self-center ml-4 text-ink-muted group-focus-within:text-terracotta-600 transition-colors" aria-hidden="true"></i>
             <input id="q" type="search" name="q" value="{{ $q }}" maxlength="100"
                    enterkeyhint="search" autocomplete="off"
-                   placeholder="Rechercher un produit…"
-                   class="flex-1 min-w-0 px-3 h-12 lg:h-14 bg-transparent outline-none text-sm lg:text-base">
-            <button type="submit"
-                    class="px-5 lg:px-9 bg-ink text-ivory-50 text-sm font-semibold hover:bg-terracotta-500 transition-colors">
+                   placeholder="Que recherchez-vous aujourd'hui ?"
+                   class="flex-1 min-w-0 px-3 h-11 lg:h-12 bg-transparent outline-none text-sm lg:text-base text-ink placeholder:text-ink-muted/70">
+            <button type="submit" class="btn-primary px-5 lg:px-8 rounded-full text-sm">
                 <span class="hidden sm:inline">Rechercher</span>
-                <i class="fa-solid fa-magnifying-glass sm:hidden" aria-hidden="true"></i>
+                <span class="sm:hidden"><i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i></span>
             </button>
         </form>
 
         @if($categories->isNotEmpty())
             <nav aria-label="Catégories"
-                 class="mt-3 flex gap-2 overflow-x-auto pb-1 -mx-4 px-4 lg:mx-0 lg:px-0 [scrollbar-width:none]">
+                 class="mt-4 flex gap-2 overflow-x-auto pb-1 -mx-4 px-4 lg:mx-0 lg:px-0 lg:justify-center lg:flex-wrap [scrollbar-width:none]">
                 <a href="{{ route('home') }}"
-                   class="{{ $chipBase }} {{ !$isFiltered ? $chipActive : $chipIdle }}">Tout</a>
+                   class="{{ $chipBase }} {{ !$isFiltered ? $chipActive : $chipIdle }}">
+                    <i class="fa-solid fa-border-all mr-1.5 text-xs" aria-hidden="true"></i>Tout
+                </a>
                 @foreach($categories as $cat)
                     <a href="{{ route('home', ['categorie' => $cat->id]) }}"
                        class="{{ $chipBase }} {{ $activeCategory?->id === $cat->id ? $chipActive : $chipIdle }}">
@@ -56,187 +84,179 @@
                 @endforeach
             </nav>
         @endif
+
+        @unless($isFiltered)
+        {{-- Carrousel + avantages --}}
+        <div class="mt-8 lg:mt-12 grid lg:grid-cols-12 gap-4 lg:gap-5">
+
+            <div class="lg:col-span-9">
+                @if($heroProducts->isNotEmpty())
+                    <div x-data="heroSlider({{ $heroProducts->count() }})"
+                         @mouseenter="stop()" @mouseleave="play()"
+                         @touchstart.passive="swipeStart($event)" @touchend.passive="swipeEnd($event)"
+                         role="region" aria-roledescription="carrousel" aria-label="Produits à la une"
+                         class="relative h-64 sm:h-80 lg:h-[26rem] rounded-[2rem] overflow-hidden bg-brand shadow-[0_40px_80px_-40px_rgba(194,65,12,.85)]">
+                        <div class="absolute inset-0 bg-circuit opacity-90 pointer-events-none" aria-hidden="true"></div>
+
+                        @foreach($heroProducts as $idx => $hp)
+                            <a href="{{ route('products.show', $hp) }}"
+                               @if(!$loop->first) x-cloak @endif
+                               x-show="i === {{ $idx }}"
+                               x-transition:enter="transition ease-out duration-700"
+                               x-transition:enter-start="opacity-0 translate-x-6"
+                               x-transition:enter-end="opacity-100 translate-x-0"
+                               x-transition:leave="transition ease-in duration-300 absolute inset-0"
+                               x-transition:leave-start="opacity-100"
+                               x-transition:leave-end="opacity-0"
+                               :aria-hidden="i !== {{ $idx }} ? 'true' : 'false'"
+                               :tabindex="i === {{ $idx }} ? 0 : -1"
+                               class="absolute inset-0 grid grid-cols-5 group">
+
+                                <div class="relative z-10 col-span-3 p-5 sm:p-8 lg:p-12 flex flex-col justify-center text-white">
+                                    <span class="self-start inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[10px] sm:text-xs font-bold uppercase tracking-wider
+                                                 {{ $hp->on_sale ? 'bg-white text-terracotta-600' : 'bg-white/15 text-white ring-1 ring-white/30' }}">
+                                        @if($hp->on_sale)
+                                            <i class="fa-solid fa-tag"></i> Promo -{{ $hp->discount_percent }}%
+                                        @elseif($hp->is_featured)
+                                            <i class="fa-solid fa-heart"></i> Coup de cœur
+                                        @else
+                                            <i class="fa-solid fa-wand-magic-sparkles"></i> Nouveau
+                                        @endif
+                                    </span>
+                                    <h2 class="mt-3 font-display font-extrabold tracking-tight leading-[1.02] text-xl sm:text-3xl lg:text-[2.7rem] line-clamp-3">
+                                        {{ $hp->name }}
+                                    </h2>
+                                    <p class="mt-2 sm:mt-4 font-display font-extrabold text-xl sm:text-3xl text-white">
+                                        {{ $hp->formatted_price }}
+                                    </p>
+                                    @if($hp->on_sale)
+                                        <p class="text-xs sm:text-sm text-white/60 line-through">{{ number_format($hp->compare_price, 0, ',', ' ') }} FCFA</p>
+                                    @endif
+                                    @php $hpChoice = $hp->hasVariants() || ($hp->isPackage() && (! $hp->relationLoaded('items') || $hp->variantHolders()->isNotEmpty())); @endphp
+                                    <div class="mt-4 sm:mt-6 flex flex-wrap items-center gap-2 sm:gap-3">
+                                        @if(!$hp->is_sold_out && !$hpChoice)
+                                            <button type="button"
+                                                    onclick="event.preventDefault(); event.stopPropagation(); SD.addToCart('{{ $hp->id }}', 1, this);"
+                                                    class="btn-light gap-2 px-4 sm:px-7 h-10 sm:h-12 rounded-full text-xs sm:text-sm"
+                                                    aria-label="Ajouter {{ $hp->name }} au panier">
+                                                <i class="fa-solid fa-cart-plus" aria-hidden="true"></i> <span class="sm:hidden">Ajouter</span><span class="hidden sm:inline">Ajouter au panier</span>
+                                            </button>
+                                        @endif
+                                        <span class="{{ !$hp->is_sold_out && !$hpChoice ? 'btn-night hidden sm:inline-flex' : 'btn-light' }} gap-2 px-4 sm:px-6 h-10 sm:h-12 rounded-full text-xs sm:text-sm">
+                                            {{ $hpChoice ? ($hp->isPackage() ? 'Voir le pack' : 'Choisir la taille') : "Voir l'offre" }} <i class="fa-solid fa-arrow-right transition-transform group-hover:translate-x-1" aria-hidden="true"></i>
+                                        </span>
+                                    </div>
+                                </div>
+
+                                <div class="col-span-2 relative flex items-center justify-center p-3 sm:p-6 lg:p-8">
+                                    {{-- carré arrondi blanc incliné derrière le produit (forme du logo) --}}
+                                    <div class="absolute w-[82%] aspect-square rounded-[30%] bg-white/15 rotate-6" aria-hidden="true"></div>
+                                    @if($hp->featured_image_url)
+                                        <div class="relative w-full max-w-[19rem] aspect-square rounded-[1.75rem] overflow-hidden bg-white ring-4 ring-white shadow-[0_30px_60px_-24px_rgba(60,18,3,.9)] -rotate-3 group-hover:rotate-0 transition-transform duration-700">
+                                            <img src="{{ $hp->featured_image_url }}" alt="{{ $hp->name }}"
+                                                 @if($loop->first) fetchpriority="high" @else loading="lazy" @endif
+                                                 class="w-full h-full object-cover transition-transform duration-[1.5s] group-hover:scale-105">
+                                        </div>
+                                    @endif
+                                </div>
+                            </a>
+                        @endforeach
+
+                        @if($heroProducts->count() > 1)
+                            <button type="button" @click="prev(); play()" aria-label="Produit précédent"
+                                    class="hidden sm:flex absolute right-16 bottom-4 z-20 w-10 h-10 rounded-full bg-white/15 text-white ring-1 ring-white/30 backdrop-blur items-center justify-center hover:bg-white hover:text-terracotta-600 transition">
+                                <i class="fa-solid fa-chevron-left text-sm" aria-hidden="true"></i>
+                            </button>
+                            <button type="button" @click="next(); play()" aria-label="Produit suivant"
+                                    class="hidden sm:flex absolute right-4 bottom-4 z-20 w-10 h-10 rounded-full bg-white/15 text-white ring-1 ring-white/30 backdrop-blur items-center justify-center hover:bg-white hover:text-terracotta-600 transition">
+                                <i class="fa-solid fa-chevron-right text-sm" aria-hidden="true"></i>
+                            </button>
+
+                            <div class="absolute bottom-4 left-5 sm:left-8 lg:left-12 z-20 flex gap-1.5">
+                                @foreach($heroProducts as $idx => $hp)
+                                    <button type="button" @click="i = {{ $idx }}; play()"
+                                            :aria-current="i === {{ $idx }} ? 'true' : 'false'"
+                                            aria-label="Aller au produit {{ $idx + 1 }}"
+                                            class="h-1.5 rounded-full transition-all duration-300"
+                                            :class="i === {{ $idx }} ? 'w-8 bg-white' : 'w-1.5 bg-white/40 hover:bg-white/70'"></button>
+                                @endforeach
+                            </div>
+                        @endif
+                    </div>
+                @else
+                    <div class="relative h-64 sm:h-80 lg:h-[26rem] rounded-[2rem] overflow-hidden bg-brand flex flex-col items-center justify-center text-center p-8 text-white">
+                        <div class="absolute inset-0 bg-circuit opacity-90 pointer-events-none" aria-hidden="true"></div>
+                        <p class="relative font-display text-3xl lg:text-5xl font-extrabold tracking-tight">Le shopping, sans friction.</p>
+                        <p class="relative mt-3 text-white/80">Nos premiers produits arrivent très vite.</p>
+                    </div>
+                @endif
+            </div>
+
+            {{-- Avantages --}}
+            <aside class="lg:col-span-3 grid grid-cols-2 lg:grid-cols-1 gap-3 lg:gap-4">
+                @foreach([
+                    ['fa-hand-holding-dollar', 'Paiement à la livraison', 'Vous payez à la réception.'],
+                    ['fa-truck-fast',          'Livraison rapide',        'Abidjan et toute la Côte d\'Ivoire.'],
+                    ['fa-bolt',                'Commande express',        'Sans création de compte.'],
+                ] as [$icon, $title, $text])
+                    <div class="group bg-white rounded-2xl p-3 lg:p-4 flex items-center gap-3 ring-1 ring-ink/5 shadow-soft hover:ring-terracotta-300 transition">
+                        <span class="hex shrink-0 w-10 h-10 lg:w-12 lg:h-12 bg-terracotta-50 text-terracotta-600 group-hover:bg-terracotta-600 group-hover:text-white flex items-center justify-center transition-colors">
+                            <i class="fa-solid {{ $icon }}" aria-hidden="true"></i>
+                        </span>
+                        <span class="min-w-0">
+                            <strong class="block text-xs lg:text-sm font-bold leading-tight">{{ $title }}</strong>
+                            <span class="hidden sm:block text-[11px] lg:text-xs text-ink-muted">{{ $text }}</span>
+                        </span>
+                    </div>
+                @endforeach
+
+                @if($whatsappLink)
+                    <a href="{{ $whatsappLink }}" target="_blank" rel="noopener"
+                       class="rounded-2xl p-3 lg:p-4 flex items-center gap-3 bg-[#25D366] text-white hover:brightness-110 transition shadow-[0_12px_30px_-12px_rgba(37,211,102,.8)]">
+                        <i class="fa-brands fa-whatsapp text-3xl lg:text-4xl" aria-hidden="true"></i>
+                        <span>
+                            <strong class="block text-xs lg:text-sm leading-tight">Une question ?</strong>
+                            <span class="text-[11px] lg:text-xs text-white/90">Écrivez-nous</span>
+                        </span>
+                    </a>
+                @endif
+            </aside>
+        </div>
+        @endunless
     </div>
 </section>
 
 @unless($isFiltered)
 
-{{-- =============== HERO : catégories | carrousel | avantages =============== --}}
-<section class="bg-ivory-100">
-    <h1 class="sr-only">Boutique en ligne — livraison rapide en Côte d'Ivoire</h1>
-
-    <div class="max-w-7xl mx-auto px-4 lg:px-10 py-4 lg:py-6 grid lg:grid-cols-12 gap-4 lg:gap-5">
-
-        {{-- Colonne catégories (grand écran) --}}
-        @if($categories->isNotEmpty())
-            <aside class="hidden lg:block lg:col-span-3 bg-white rounded-3xl ring-1 ring-ink/5 p-3 h-[26rem] overflow-y-auto">
-                <p class="px-3 pt-2 pb-3 text-xs uppercase tracking-widest text-ink-muted font-bold">Catégories</p>
-                <ul>
-                    @foreach($categories as $cat)
-                        <li>
-                            <a href="{{ route('home', ['categorie' => $cat->id]) }}"
-                               class="flex items-center justify-between px-3 py-2.5 rounded-xl text-sm font-medium hover:bg-ivory-100 hover:text-terracotta-500 transition-colors">
-                                <span class="truncate">{{ $cat->name }}</span>
-                                <i class="fa-solid fa-chevron-right text-[10px] text-ink-muted" aria-hidden="true"></i>
-                            </a>
-                        </li>
-                    @endforeach
-                </ul>
-            </aside>
-        @endif
-
-        {{-- Carrousel --}}
-        <div class="{{ $categories->isNotEmpty() ? 'lg:col-span-6' : 'lg:col-span-9' }}">
-            @if($heroProducts->isNotEmpty())
-                <div x-data="heroSlider({{ $heroProducts->count() }})"
-                     @mouseenter="stop()" @mouseleave="play()"
-                     @touchstart.passive="swipeStart($event)" @touchend.passive="swipeEnd($event)"
-                     role="region" aria-roledescription="carrousel" aria-label="Produits à la une"
-                     class="relative h-56 sm:h-72 lg:h-[26rem] rounded-3xl overflow-hidden bg-gradient-to-br from-terracotta-50 via-ivory-50 to-sand-100 ring-1 ring-ink/5">
-
-                    @foreach($heroProducts as $idx => $hp)
-                        <a href="{{ route('products.show', $hp) }}"
-                           @if(!$loop->first) x-cloak @endif
-                           x-show="i === {{ $idx }}"
-                           x-transition.opacity.duration.500ms
-                           :aria-hidden="i !== {{ $idx }} ? 'true' : 'false'"
-                           :tabindex="i === {{ $idx }} ? 0 : -1"
-                           class="absolute inset-0 grid grid-cols-5">
-
-                            <div class="col-span-3 p-5 sm:p-8 lg:p-12 flex flex-col justify-center">
-                                <span class="self-start inline-flex items-center gap-1.5 rounded-full bg-white/80 backdrop-blur px-3 py-1 text-[10px] sm:text-xs font-bold uppercase tracking-wider text-terracotta-600 ring-1 ring-ink/5">
-                                    @if($hp->on_sale)
-                                        <i class="fa-solid fa-tag"></i> Promo -{{ $hp->discount_percent }}%
-                                    @elseif($hp->is_featured)
-                                        <i class="fa-solid fa-heart"></i> Coup de cœur
-                                    @else
-                                        <i class="fa-solid fa-wand-magic-sparkles"></i> Nouveau
-                                    @endif
-                                </span>
-                                <h2 class="mt-3 font-display font-semibold tracking-tight leading-[1.05] text-xl sm:text-3xl lg:text-4xl line-clamp-3">
-                                    {{ $hp->name }}
-                                </h2>
-                                <p class="mt-2 sm:mt-4 font-bold text-lg sm:text-2xl text-terracotta-600">
-                                    {{ $hp->formatted_price }}
-                                    @if($hp->on_sale)
-                                        <span class="ml-2 text-xs sm:text-sm font-normal text-ink-muted line-through">{{ number_format($hp->compare_price, 0, ',', ' ') }} FCFA</span>
-                                    @endif
-                                </p>
-                                <span class="mt-3 sm:mt-6 btn-primary self-start gap-2 px-5 sm:px-7 h-10 sm:h-12 rounded-full text-xs sm:text-sm font-semibold">
-                                    Voir l'offre <i class="fa-solid fa-arrow-right" aria-hidden="true"></i>
-                                </span>
-                            </div>
-
-                            <div class="col-span-2 relative">
-                                @if($hp->featured_image_url)
-                                    <img src="{{ $hp->featured_image_url }}" alt="{{ $hp->name }}"
-                                         @if($loop->first) fetchpriority="high" @else loading="lazy" @endif
-                                         class="absolute inset-0 w-full h-full object-cover">
-                                @endif
-                            </div>
-                        </a>
-                    @endforeach
-
-                    @if($heroProducts->count() > 1)
-                        <button type="button" @click="prev(); play()" aria-label="Produit précédent"
-                                class="hidden sm:flex absolute left-3 top-1/2 -translate-y-1/2 w-10 h-10 rounded-full bg-white/90 shadow-soft items-center justify-center hover:bg-white transition">
-                            <i class="fa-solid fa-chevron-left text-sm" aria-hidden="true"></i>
-                        </button>
-                        <button type="button" @click="next(); play()" aria-label="Produit suivant"
-                                class="hidden sm:flex absolute right-3 top-1/2 -translate-y-1/2 w-10 h-10 rounded-full bg-white/90 shadow-soft items-center justify-center hover:bg-white transition">
-                            <i class="fa-solid fa-chevron-right text-sm" aria-hidden="true"></i>
-                        </button>
-
-                        <div class="absolute bottom-3 left-1/2 -translate-x-1/2 flex gap-1.5">
-                            @foreach($heroProducts as $idx => $hp)
-                                <button type="button" @click="i = {{ $idx }}; play()"
-                                        :aria-current="i === {{ $idx }} ? 'true' : 'false'"
-                                        aria-label="Aller au produit {{ $idx + 1 }}"
-                                        class="h-1.5 rounded-full transition-all duration-300"
-                                        :class="i === {{ $idx }} ? 'w-6 bg-ink' : 'w-1.5 bg-ink/30'"></button>
-                            @endforeach
-                        </div>
-                    @endif
-                </div>
-            @else
-                <div class="h-56 sm:h-72 lg:h-[26rem] rounded-3xl bg-gradient-to-br from-terracotta-50 via-ivory-50 to-sand-100 ring-1 ring-ink/5 flex flex-col items-center justify-center text-center p-8">
-                    <p class="font-display text-3xl lg:text-5xl font-semibold tracking-tight">Le shopping, <span class="italic text-terracotta-500">sans friction.</span></p>
-                    <p class="mt-3 text-ink-muted">Nos premiers produits arrivent très vite.</p>
-                </div>
-            @endif
-        </div>
-
-        {{-- Colonne avantages (grand écran) --}}
-        <aside class="hidden lg:flex lg:col-span-3 flex-col gap-4 h-[26rem]">
-            <div class="flex-1 bg-white rounded-3xl ring-1 ring-ink/5 p-5">
-                <p class="text-xs uppercase tracking-widest text-ink-muted font-bold">Acheter en confiance</p>
-                <ul class="mt-4 space-y-4 text-sm">
-                    <li class="flex gap-3">
-                        <i class="fa-solid fa-hand-holding-dollar text-terracotta-500 mt-0.5" aria-hidden="true"></i>
-                        <span><strong class="block">Paiement à la livraison</strong><span class="text-ink-muted">Vous payez à la réception.</span></span>
-                    </li>
-                    <li class="flex gap-3">
-                        <i class="fa-solid fa-truck-fast text-terracotta-500 mt-0.5" aria-hidden="true"></i>
-                        <span><strong class="block">Livraison rapide</strong><span class="text-ink-muted">À Abidjan et partout en Côte d'Ivoire.</span></span>
-                    </li>
-                    <li class="flex gap-3">
-                        <i class="fa-solid fa-bolt text-terracotta-500 mt-0.5" aria-hidden="true"></i>
-                        <span><strong class="block">Commande express</strong><span class="text-ink-muted">Sans création de compte.</span></span>
-                    </li>
-                </ul>
-            </div>
-
-            @if($whatsappLink)
-                <a href="{{ $whatsappLink }}" target="_blank" rel="noopener"
-                   class="bg-[#25D366] text-white rounded-3xl p-5 flex items-center gap-4 hover:brightness-95 transition">
-                    <i class="fa-brands fa-whatsapp text-4xl" aria-hidden="true"></i>
-                    <span>
-                        <strong class="block leading-tight">Une question ?</strong>
-                        <span class="text-sm text-white/90">Écrivez-nous sur WhatsApp</span>
-                    </span>
-                </a>
-            @endif
-        </aside>
-    </div>
-</section>
-
-{{-- =============== BANDEAU VALEURS (mobile + tablette) =============== --}}
-<section class="bg-ink text-ivory-50 lg:hidden">
-    <div class="px-4 py-5 grid grid-cols-2 gap-4">
-        @foreach([
-            ['fa-truck-fast',        'Livraison rapide'],
-            ['fa-hand-holding-dollar','Paiement à la livraison'],
-            ['fa-arrow-rotate-left', 'Retour sous 7 jours'],
-            ['fa-bolt',              'Sans compte requis'],
-        ] as [$icon, $label])
-            <p class="flex items-center gap-2 text-xs font-semibold">
-                <i class="fa-solid {{ $icon }} text-terracotta-400" aria-hidden="true"></i> {{ $label }}
-            </p>
-        @endforeach
-    </div>
-</section>
-
 {{-- =============== BANDES DE PRODUITS =============== --}}
 @foreach([
-    ['promos',     'Offres du moment', 'fa-tag',      $deals],
-    ['nouveautes', 'Nouveautés',       'fa-wand-magic-sparkles', $newArrivals],
-    ['favoris',    'Coups de cœur',    'fa-heart',    $favorites],
-] as [$key, $title, $icon, $items])
+    ['promos',     'Offres du moment', 'À saisir avant qu\'il ne soit trop tard', 'fa-tag',                  'bg-terracotta-600 text-white', $deals],
+    ['nouveautes', 'Nouveautés',       'Tout juste arrivés en boutique',          'fa-wand-magic-sparkles',  'bg-night-900 text-gold-300',   $newArrivals],
+    ['favoris',    'Coups de cœur',    'Les préférés de nos clients',             'fa-heart',                'bg-terracotta-100 text-terracotta-600', $favorites],
+] as [$key, $title, $subtitle, $icon, $grad, $items])
     @if($items->isNotEmpty())
-        <section class="pt-8 lg:pt-12">
+        <section class="pt-10 lg:pt-14">
             <div class="max-w-7xl mx-auto px-4 lg:px-10">
-                <div class="flex items-end justify-between gap-4 mb-4 lg:mb-6">
-                    <h2 class="font-display font-semibold text-2xl lg:text-4xl tracking-tight flex items-center gap-2.5">
-                        <i class="fa-solid {{ $icon }} text-terracotta-500 text-lg lg:text-2xl" aria-hidden="true"></i>
-                        {{ $title }}
-                    </h2>
+                <div class="flex items-end justify-between gap-4 mb-5 lg:mb-7">
+                    <div class="flex items-center gap-3 lg:gap-4">
+                        <span class="hex shrink-0 w-11 h-11 lg:w-14 lg:h-14 {{ $grad }} flex items-center justify-center shadow-soft -rotate-6">
+                            <i class="fa-solid {{ $icon }} lg:text-xl" aria-hidden="true"></i>
+                        </span>
+                        <div>
+                            <h2 class="font-display font-extrabold text-2xl lg:text-4xl tracking-tight leading-none">{{ $title }}</h2>
+                            <p class="mt-1 text-xs lg:text-sm text-ink-muted">{{ $subtitle }}</p>
+                        </div>
+                    </div>
                     <a href="{{ route('home', ['selection' => $key]) }}"
-                       class="shrink-0 text-sm font-semibold hover:text-terracotta-500 transition-colors inline-flex items-center gap-1.5">
-                        Voir tout <i class="fa-solid fa-arrow-right text-xs" aria-hidden="true"></i>
+                       class="group shrink-0 inline-flex items-center gap-2 h-9 pl-4 pr-1 rounded-full bg-white ring-1 ring-ink/10 text-sm font-semibold hover:ring-terracotta-400 hover:text-terracotta-600 transition">
+                        Voir tout
+                        <span class="w-7 h-7 rounded-full bg-terracotta-600 text-white flex items-center justify-center group-hover:translate-x-0.5 transition-transform">
+                            <i class="fa-solid fa-arrow-right text-[10px]" aria-hidden="true"></i>
+                        </span>
                     </a>
                 </div>
 
-                <div class="flex gap-3 lg:gap-4 overflow-x-auto snap-x snap-mandatory pb-3 -mx-4 px-4 lg:mx-0 lg:px-0
+                <div class="flex gap-3 lg:gap-4 overflow-x-auto snap-x snap-mandatory pt-1 pb-4 -mx-4 px-4 lg:mx-0 lg:px-0
                             [scrollbar-width:thin]
                             [&>article]:w-40 sm:[&>article]:w-44 lg:[&>article]:w-52 [&>article]:shrink-0 [&>article]:snap-start">
                     @include('landing.partials.product-cards', ['products' => $items, 'animate' => false])
@@ -249,13 +269,14 @@
 @endunless
 
 {{-- =============== CATALOGUE / RÉSULTATS =============== --}}
-<section id="featured" class="py-10 lg:py-14">
+<section id="featured" class="py-12 lg:py-16 scroll-mt-24">
     <div class="max-w-7xl mx-auto px-4 lg:px-10">
 
         <div class="flex flex-wrap items-end justify-between gap-x-6 gap-y-3 mb-5 lg:mb-8">
             <div>
                 @if($isFiltered)
-                    <h1 class="font-display font-semibold text-3xl lg:text-5xl tracking-tight leading-[1]">
+                    <p class="eyebrow text-terracotta-600 mb-2">{{ $q !== '' ? 'Recherche' : 'Sélection' }}</p>
+                    <h1 class="font-display font-extrabold text-3xl lg:text-5xl tracking-tight leading-[1]">
                         @if($q !== '')
                             Résultats pour <span class="italic">« {{ $q }} »</span>
                         @else
@@ -263,7 +284,8 @@
                         @endif
                     </h1>
                 @else
-                    <h2 class="font-display font-semibold text-2xl lg:text-4xl tracking-tight">Tous nos produits</h2>
+                    <p class="eyebrow text-terracotta-600 mb-2">Le catalogue</p>
+                    <h2 class="font-display font-extrabold text-3xl lg:text-5xl tracking-tight">Tous nos <span class="text-terracotta-600">produits</span></h2>
                 @endif
                 <p class="mt-1.5 text-sm text-ink-muted">
                     {{ $products->total() }} {{ Str::plural('produit', $products->total()) }}
@@ -281,17 +303,17 @@
                 @endphp
                 <div class="flex flex-wrap items-center gap-2">
                     @if($q !== '')
-                        <a href="{{ route('home', $keep(['q'])) }}" class="inline-flex items-center gap-2 h-8 px-3 rounded-full bg-ink text-ivory-50 text-xs font-medium hover:bg-terracotta-500 transition-colors">
+                        <a href="{{ route('home', $keep(['q'])) }}" class="inline-flex items-center gap-2 h-8 px-3 rounded-full bg-terracotta-50 text-terracotta-700 text-xs font-semibold ring-1 ring-terracotta-200 hover:bg-terracotta-600 hover:text-white transition-colors">
                             « {{ Str::limit($q, 24) }} » <i class="fa-solid fa-xmark" aria-label="Retirer"></i>
                         </a>
                     @endif
                     @if($activeCategory)
-                        <a href="{{ route('home', $keep(['categorie'])) }}" class="inline-flex items-center gap-2 h-8 px-3 rounded-full bg-ink text-ivory-50 text-xs font-medium hover:bg-terracotta-500 transition-colors">
+                        <a href="{{ route('home', $keep(['categorie'])) }}" class="inline-flex items-center gap-2 h-8 px-3 rounded-full bg-terracotta-50 text-terracotta-700 text-xs font-semibold ring-1 ring-terracotta-200 hover:bg-terracotta-600 hover:text-white transition-colors">
                             {{ $activeCategory->name }} <i class="fa-solid fa-xmark" aria-label="Retirer"></i>
                         </a>
                     @endif
                     @if($selection)
-                        <a href="{{ route('home', $keep(['selection'])) }}" class="inline-flex items-center gap-2 h-8 px-3 rounded-full bg-ink text-ivory-50 text-xs font-medium hover:bg-terracotta-500 transition-colors">
+                        <a href="{{ route('home', $keep(['selection'])) }}" class="inline-flex items-center gap-2 h-8 px-3 rounded-full bg-terracotta-50 text-terracotta-700 text-xs font-semibold ring-1 ring-terracotta-200 hover:bg-terracotta-600 hover:text-white transition-colors">
                             {{ $selectionLabel }} <i class="fa-solid fa-xmark" aria-label="Retirer"></i>
                         </a>
                     @endif
@@ -301,14 +323,16 @@
         </div>
 
         @if($products->isEmpty())
-            <div class="text-center py-16 bg-white rounded-3xl ring-1 ring-ink/5">
-                <i class="fa-regular fa-face-smile text-4xl text-ink-muted" aria-hidden="true"></i>
+            <div class="text-center py-16 bg-white rounded-[2rem] ring-1 ring-ink/5 shadow-soft">
+                <span class="hex mx-auto w-16 h-16 bg-terracotta-600 text-white flex items-center justify-center">
+                    <i class="fa-regular fa-face-smile text-2xl" aria-hidden="true"></i>
+                </span>
                 @if($isFiltered)
                     <p class="font-display text-2xl mt-4">Aucun produit trouvé</p>
                     <p class="text-ink-muted mt-2 max-w-md mx-auto">Vérifiez l'orthographe ou essayez un mot plus court, ou parcourez une catégorie.</p>
                     <div class="mt-6 flex flex-wrap justify-center gap-2 px-4">
                         @foreach($categories->take(8) as $cat)
-                            <a href="{{ route('home', ['categorie' => $cat->id]) }}" class="{{ $chipBase }} {{ $chipIdle }}">{{ $cat->name }}</a>
+                            <a href="{{ route('home', ['categorie' => $cat->id]) }}" class="{{ $chipBase }} {{ $chipLight }}">{{ $cat->name }}</a>
                         @endforeach
                     </div>
                     <a href="{{ route('home') }}" class="btn-primary mt-6 gap-2 px-6 h-11 rounded-full text-sm font-semibold">Voir tous les produits</a>
@@ -340,23 +364,46 @@
     </div>
 </section>
 
-{{-- =============== À PROPOS / RASSURANCE =============== --}}
-<section id="about" class="bg-ivory-100 py-20 lg:py-28">
-    <div class="max-w-5xl mx-auto px-5 lg:px-10 text-center">
-        <p class="text-xs uppercase tracking-widest text-terracotta-500 font-bold reveal flex items-center justify-center gap-2">
-            <i class="fa-solid fa-heart"></i>
-            Notre promesse
-        </p>
-        <h2 class="mt-4 font-display font-semibold text-4xl lg:text-6xl leading-[0.95] tracking-tight reveal" style="transition-delay:.05s">
-            Une boutique conçue <br class="hidden sm:block">
-            <span class="italic">pour vous faire gagner du temps.</span>
-        </h2>
-        <p class="mt-6 text-ink-muted text-lg max-w-2xl mx-auto leading-relaxed reveal" style="transition-delay:.1s">
-            Chez {{ $banniere?->appelation ?? 'Shop DropDown' }}, vous n'avez qu'à choisir. Pas de création de compte avant d'acheter,
-            pas de paiement anticipé, pas de surprise. Nous préparons, nous livrons, vous payez sur place.
-        </p>
-        <div class="mt-10 reveal" style="transition-delay:.15s">
-            <a href="#featured" class="btn-primary gap-2 px-7 h-14 rounded-full font-semibold text-sm">
+{{-- =============== À PROPOS / PROMESSE =============== --}}
+<section id="about" class="relative bg-white py-20 lg:py-28 overflow-hidden scroll-mt-20">
+    <div class="absolute inset-0 bg-dots-ink opacity-50 mask-fade-y pointer-events-none" aria-hidden="true"></div>
+
+    <div class="relative max-w-6xl mx-auto px-5 lg:px-10">
+        <div class="text-center max-w-3xl mx-auto">
+            <p class="drop-badge reveal">Notre promesse</p>
+            <h2 class="mt-4 font-display font-extrabold text-4xl lg:text-[3.4rem] leading-[1.02] tracking-tight reveal" style="transition-delay:.05s">
+                Une boutique conçue
+                <span class="block text-terracotta-600">pour vous faire gagner du temps.</span>
+            </h2>
+            <p class="mt-6 text-ink-muted text-lg leading-relaxed reveal" style="transition-delay:.1s">
+                Chez {{ $banniere?->appelation ?? 'Shop DropDown' }}, vous n'avez qu'à choisir. Pas de création de compte avant d'acheter,
+                pas de paiement anticipé, pas de surprise. Nous préparons, nous livrons, vous payez sur place.
+            </p>
+        </div>
+
+        <ol class="mt-14 grid sm:grid-cols-2 lg:grid-cols-4 gap-4 lg:gap-5">
+            @foreach([
+                ['01', 'fa-magnifying-glass',    'Choisissez',      'Parcourez notre sélection et ajoutez vos coups de cœur.'],
+                ['02', 'fa-bolt',                'Commandez',       'Quelques secondes suffisent, sans créer de compte.'],
+                ['03', 'fa-truck-fast',          'Recevez',         'Nous livrons rapidement, partout en Côte d\'Ivoire.'],
+                ['04', 'fa-hand-holding-dollar', 'Payez sur place', 'Vous réglez seulement à la réception du colis.'],
+            ] as [$num, $icon, $title, $text])
+                <li class="reveal group relative rounded-3xl p-6 bg-ivory-50 ring-1 ring-ink/5 overflow-hidden hover:-translate-y-1 hover:bg-white hover:shadow-lift transition-all duration-500" style="transition-delay: {{ $loop->index * .08 }}s">
+                    <span class="absolute right-4 top-3 font-display font-extrabold text-6xl text-terracotta-600/10 group-hover:text-terracotta-600/20 transition-colors" aria-hidden="true">{{ $num }}</span>
+                    <span class="hex w-14 h-14 {{ $loop->even ? 'bg-night-900 text-gold-300' : 'bg-terracotta-600 text-white' }} flex items-center justify-center text-lg -rotate-6 group-hover:rotate-0 transition-transform">
+                        <i class="fa-solid {{ $icon }}" aria-hidden="true"></i>
+                    </span>
+                    <h3 class="mt-5 font-display text-xl font-extrabold">{{ $title }}</h3>
+                    <p class="mt-2 text-sm text-ink-muted leading-relaxed">{{ $text }}</p>
+                    @unless($loop->last)
+                        <i class="hidden lg:block absolute -right-3 top-1/2 fa-solid fa-chevron-right text-terracotta-300 text-sm" aria-hidden="true"></i>
+                    @endunless
+                </li>
+            @endforeach
+        </ol>
+
+        <div class="mt-12 text-center reveal" style="transition-delay:.15s">
+            <a href="#featured" class="btn-primary gap-2 px-8 h-14 rounded-full text-sm">
                 Commencer à shopper
                 <i class="fa-solid fa-arrow-right"></i>
             </a>

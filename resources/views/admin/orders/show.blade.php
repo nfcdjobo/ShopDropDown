@@ -72,6 +72,12 @@
             </span>
             <span class="text-sm text-ink-muted">Passée {{ $order->created_at->diffForHumans() }} ·
                 {{ $order->created_at->format('d/m/Y à H:i') }}</span>
+            @if ($order->source && $order->source !== \App\Enums\OrderSource::Web)
+                <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200">
+                    <i class="{{ $order->source->icon() }}"></i> {{ $order->source->label() }}
+                    @if ($order->createdBy) · saisie par {{ $order->createdBy->full_name }} @endif
+                </span>
+            @endif
         </div>
         <a href="{{ route('admin.orders.index') }}"
             class="flex-shrink-0 inline-flex items-center gap-2 px-4 h-10 rounded-full bg-white ring-1 ring-ink/10 text-sm font-semibold hover:bg-ivory-100 transition-colors">
@@ -113,11 +119,12 @@
                                 @if ($item->product_sku)
                                     <p class="text-xs text-ink-muted font-mono">{{ $item->product_sku }}</p>
                                 @endif
-                                @if ($item->product_options)
-                                    <p class="text-xs text-ink-muted mt-0.5">
-                                        {{ collect($item->product_options)->map(fn($v, $k) => "$k : $v")->implode(' · ') }}
+                                {{-- Taille / pointure à préparer --}}
+                                @foreach ($item->option_labels as $optionLabel)
+                                    <p class="inline-flex items-center gap-1.5 mt-1 mr-1 text-xs font-bold text-terracotta-700 bg-terracotta-50 px-2 py-0.5 rounded-md">
+                                        <i class="fa-solid fa-ruler text-[10px]"></i>{{ $optionLabel }}
                                     </p>
-                                @endif
+                                @endforeach
                             </div>
                             <div class="text-right flex-shrink-0">
                                 <p class="text-sm font-semibold">{{ number_format((float) $item->unit_price, 0, ',', ' ') }}
@@ -139,7 +146,7 @@
                         </div>
                         @if ($order->shipping_fee > 0)
                             <div class="flex justify-between">
-                                <dt class="text-ink-muted">Livraison</dt>
+                                <dt class="text-ink-muted">{{ $order->shipping_zone === \App\Enums\ShippingZone::Outside ? 'Expédition' : 'Livraison' }}</dt>
                                 <dd>{{ number_format((float) $order->shipping_fee, 0, ',', ' ') }} {{ $order->currency }}
                                 </dd>
                             </div>
@@ -180,8 +187,14 @@
                             <p class="font-semibold mt-0.5">{{ $order->shipping_full_name }}</p>
                             <a href="tel:{{ $order->shipping_phone }}"
                                 class="text-sm text-terracotta-500 hover:underline block mt-0.5">{{ $order->shipping_phone }}</a>
-                            <a href="mailto:{{ $order->shipping_email }}"
-                                class="text-sm text-terracotta-500 hover:underline block">{{ $order->shipping_email }}</a>
+                            @if ($order->shipping_email)
+                                <a href="mailto:{{ $order->shipping_email }}"
+                                    class="text-sm text-terracotta-500 hover:underline block">{{ $order->shipping_email }}</a>
+                            @endif
+                            <a href="https://wa.me/{{ preg_replace('/\D+/', '', strlen(preg_replace('/\D+/', '', $order->shipping_phone)) === 10 ? '225' . $order->shipping_phone : $order->shipping_phone) }}"
+                                target="_blank" rel="noopener" class="text-sm text-emerald-700 hover:underline inline-flex items-center gap-1 mt-0.5">
+                                <i class="fa-brands fa-whatsapp"></i> WhatsApp
+                            </a>
                         </div>
                     </div>
 
@@ -277,6 +290,25 @@
                                     </div>
                                     <textarea name="note" rows="2" placeholder="Note interne (optionnelle)…" style="display:none"
                                         class="mt-2 w-full px-3 py-2 text-xs rounded-xl bg-ivory-100 border border-transparent focus:border-terracotta-500 outline-none transition resize-none"></textarea>
+
+                                    {{-- Livraison avec un reste à payer : comment le livreur l'a-t-il encaissé ? --}}
+                                    @if ($nextStatus->value === 'deliver' && $order->balance_due > 0)
+                                        <div class="mt-2 p-3 rounded-xl bg-ivory-100 flex flex-col gap-2" x-data="{ m: 'CASH', needsRef: @js(\App\Services\Payment\PaymentMethods::REQUIRES_REFERENCE) }">
+                                            <label class="text-xs font-semibold">
+                                                Reste à payer ({{ number_format($order->balance_due, 0, ',', ' ') }} FCFA) encaissé par
+                                            </label>
+                                            <select name="balance_method" x-model="m" class="w-full h-9 px-3 text-xs rounded-xl bg-white border border-transparent focus:border-terracotta-500 outline-none">
+                                                @foreach (\App\Services\Payment\PaymentMethods::manual() as $code => $label)
+                                                    <option value="{{ $code }}">{{ $label }}</option>
+                                                @endforeach
+                                                <option value="NONE">Pas encore encaissé (reste dû)</option>
+                                            </select>
+                                            <input x-show="needsRef.includes(m)" x-cloak type="text" name="balance_reference" maxlength="100" :required="needsRef.includes(m)"
+                                                placeholder="Référence de la transaction (SMS)"
+                                                class="w-full h-9 px-3 text-xs rounded-xl bg-white border border-transparent focus:border-terracotta-500 outline-none">
+                                            <p class="text-[11px] text-ink-muted">Le montant est inscrit dans l'historique des paiements.</p>
+                                        </div>
+                                    @endif
                                 </form>
                             @endif
                         @endforeach
@@ -311,6 +343,9 @@
                     <p class="mt-2 text-sm text-ink-muted">Aucune transition disponible depuis ce statut.</p>
                 </div>
             @endif
+
+            {{-- Paiement en ligne / à la livraison --}}
+            @include('admin.orders.partials.payment')
 
             {{-- Attribution --}}
             <div class="bg-white rounded-2xl ring-1 ring-ink/5 shadow-soft p-5">
@@ -395,6 +430,11 @@
                         </div>
                     </dl>
                 </div>
+            @else
+                <div class="bg-white rounded-2xl ring-1 ring-ink/5 shadow-soft p-5 text-sm text-ink-muted">
+                    <h2 class="font-display text-lg font-semibold mb-2 text-ink">Compte client</h2>
+                    Aucun compte : commande saisie par l'administration. Le client est joignable au {{ $order->shipping_phone }}.
+                </div>
             @endif
 
             {{-- Métadonnées commande --}}
@@ -408,6 +448,10 @@
                     <div class="flex justify-between">
                         <dt class="text-ink-muted">Méthode</dt>
                         <dd class="font-semibold">{{ $order->payment_method->label() }}</dd>
+                    </div>
+                    <div class="flex justify-between">
+                        <dt class="text-ink-muted">Canal</dt>
+                        <dd class="font-semibold">{{ $order->source?->label() ?? 'Site web' }}</dd>
                     </div>
                     @if ($order->paid_at)
                         <div class="flex justify-between">

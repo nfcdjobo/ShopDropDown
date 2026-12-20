@@ -52,6 +52,18 @@
 
 @section('content')
 
+{{-- =============== ACTIONS =============== --}}
+<div class="mb-4 flex flex-wrap justify-end gap-2">
+    <a href="{{ route('admin.payments.index') }}"
+       class="inline-flex items-center gap-2 px-4 h-10 rounded-full bg-white ring-1 ring-ink/10 text-sm font-semibold hover:bg-ivory-100">
+        <i class="fa-solid fa-money-bill-wave"></i> Paiements
+    </a>
+    <a href="{{ route('admin.orders.create') }}"
+       class="inline-flex items-center gap-2 px-4 h-10 rounded-full bg-terracotta-500 hover:bg-terracotta-600 text-white text-sm font-semibold">
+        <i class="fa-brands fa-whatsapp"></i> Saisir une commande
+    </a>
+</div>
+
 {{-- =============== ONGLETS STATUTS =============== --}}
 <div class="mb-6 -mx-4 sm:mx-0">
     <div class="flex items-center gap-1 overflow-x-auto px-4 sm:px-0 pb-1 scrollbar-none">
@@ -166,6 +178,9 @@
                                 <a href="{{ route('admin.orders.show', $order) }}" class="font-display font-semibold text-terracotta-500 hover:underline">
                                     {{ $order->order_number }}
                                 </a>
+                                @if ($order->source && $order->source !== \App\Enums\OrderSource::Web)
+                                    <span class="ml-1 text-xs text-emerald-700" title="{{ $order->source->label() }}"><i class="{{ $order->source->icon() }}"></i></span>
+                                @endif
                             </td>
                             <td class="px-6 py-4">
                                 <div>
@@ -213,7 +228,11 @@
                 <a href="{{ route('admin.orders.show', $order) }}" class="block p-4 hover:bg-ivory-100/50">
                     <div class="flex items-start justify-between gap-3 mb-2">
                         <div>
-                            <p class="font-display font-semibold text-terracotta-500">{{ $order->order_number }}</p>
+                            <p class="font-display font-semibold text-terracotta-500">{{ $order->order_number }}
+                                @if ($order->source && $order->source !== \App\Enums\OrderSource::Web)
+                                    <i class="{{ $order->source->icon() }} text-emerald-700 text-xs" title="{{ $order->source->label() }}"></i>
+                                @endif
+                            </p>
                             <p class="text-sm font-semibold mt-0.5">{{ $order->shipping_full_name }}</p>
                             <p class="text-xs text-ink-muted">{{ $order->shipping_phone }}</p>
                         </div>

@@ -154,6 +154,8 @@ class LandingController extends Controller
             'faqs',
             'items' => fn ($q) => $q->orderBy('package_sort_order'),
             'items.images',
+            'variants'       => fn ($q) => $q->where('is_active', true),
+            'items.variants' => fn ($q) => $q->where('is_active', true),
         ]);
 
         $cart = $getCart->handle($request)->load('items.product');

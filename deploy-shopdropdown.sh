@@ -1,74 +1,34 @@
 #!/bin/bash
-# =============================================================
-#  deploy-shopdropdown.sh — Déploiement complet Shop DropDown sur VPS
-#  Usage : bash deploy-shopdropdown.sh
-# =============================================================
+# deploy-<app>.sh — déploiement via image Docker Hub
+# Usage : bash deploy-<app>.sh
 set -e
 
+APP="shopdropdown"
 DOMAIN="shopdropdown.barriservices.com"
-APP_DIR="/var/www/shopdropdown"
-# BACKUP_SQL="shopdropdown_backup_2026-06-07_01-25-53_I55Blb.sql"
-PORT=8086
-SRC_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"   # dossier de ce script
+APP_DIR="/var/www/$APP"
+SRC_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
-echo ""
-echo "╔══════════════════════════════════════════════╗"
-echo "║     DÉPLOIEMENT Shop DropDown — barriservices.com   ║"
-echo "╚══════════════════════════════════════════════╝"
-echo ""
+echo "📁 [1/4] Dossier projet"
+sudo mkdir -p "$APP_DIR"
 
-# ─── 1. Créer le dossier du projet ──────────────────────────────
-echo "📁 [1/6] Création du dossier projet..."
-mkdir -p $APP_DIR/init
-
-# ─── 2. Copier les fichiers de config ───────────────────────────
-echo "📋 [2/6] Copie des fichiers de configuration..."
-# Ces fichiers doivent être dans le même dossier que ce script
-for f in docker-compose.yml .env Dockerfile .dockerignore docker-entrypoint.sh; do
-    if [ -f "$SRC_DIR/$f" ]; then
-        cp "$SRC_DIR/$f" "$APP_DIR/$f"
-    else
-        echo "    ⚠️  $f introuvable dans $SRC_DIR"
-    fi
+echo "📋 [2/4] Copie des 3 fichiers de configuration"
+for f in docker-compose.yml .env docker-entrypoint.sh; do
+    [ -f "$SRC_DIR/$f" ] || { echo "❌ $f introuvable dans $SRC_DIR"; exit 1; }
+    sudo cp "$SRC_DIR/$f" "$APP_DIR/$f"
 done
-chmod +x $APP_DIR/docker-entrypoint.sh
+sudo chmod +x "$APP_DIR/docker-entrypoint.sh"
+sudo sed -i 's/\r$//' "$APP_DIR/docker-entrypoint.sh"
+sudo chmod 600 "$APP_DIR/.env"
 
-# ─── 3. Placer le backup SQL dans init/ ─────────────────────────
-echo "🗄️  [3/6] Placement du backup SQL..."
-# Chargé automatiquement par PostgreSQL au 1er démarrage (volume vide uniquement)
-# cp "$SRC_DIR/$BACKUP_SQL" $APP_DIR/init/backup.sql
+echo "🌐 [3/4] Réseau Traefik"
+sudo docker network inspect web >/dev/null 2>&1 || { echo "❌ Réseau web introuvable"; exit 1; }
 
-# ─── 4. Sources Laravel ─────────────────────────────────────────
-echo "📦 [4/6] Vérification des sources Laravel Shop DropDown..."
-# Si tu as les sources dans un dossier local :
-# cp -r /chemin/vers/shopdropdown-sources/* $APP_DIR/
-# Sinon via Git :
-# git clone https://github.com/barriservices/shopdropdown.git $APP_DIR
-if [ ! -f "$APP_DIR/composer.json" ]; then
-    echo "    ❌ Sources Laravel absentes de $APP_DIR (git clone ou copie manuelle)"
-    exit 1
-fi
-
-# ─── 5. Réseau Traefik ──────────────────────────────────────────
-echo "🌐 [5/6] Vérification du réseau Traefik..."
-docker network inspect web >/dev/null 2>&1 || {
-    echo "    ❌ Réseau web introuvable (Traefik est-il démarré ?)"
-    exit 1
-}
-echo "    ✅ Réseau web présent"
-
-# ─── 6. Lancer Docker Compose ───────────────────────────────────
-echo "🐳 [6/6] Build et démarrage des containers Docker..."
-cd $APP_DIR
-docker compose up -d --build
-echo "    ✅ Containers démarrés"
-# Attente DB, seed (sans migrate) et caches Laravel : gérés par docker-entrypoint.sh
-
-# ─── SSL avec Certbot ───────────────────────────────────────────
-echo ""
-echo "🔒 [SSL] Génération du certificat HTTPS..."
-certbot --nginx -d $DOMAIN --non-interactive --agree-tos -m admin@barriservices.com || \
-    echo "⚠️  Certbot : vérifiez que le DNS est bien propagé"
+echo "🐳 [4/4] Démarrage"
+cd "$APP_DIR"
+sudo docker compose config -q
+sudo docker compose pull
+sudo docker compose up -d --remove-orphans
+sudo docker compose ps
 
 echo ""
 echo "╔══════════════════════════════════════════════╗"
@@ -77,8 +37,3 @@ echo "║  🌐 https://$DOMAIN     ║"
 echo "║  🐳 Container : shopdropdown (port $PORT)       ║"
 echo "╚══════════════════════════════════════════════╝"
 echo ""
-echo "Commandes utiles :"
-echo "  docker compose logs -f web     → Logs app (seed, caches)"
-echo "  docker compose logs -f db      → Logs PostgreSQL"
-echo "  docker exec -it shopdropdown bash → Shell container"
-echo "  docker exec -it shopdropdown_db psql -U geasamwa_shopdropdown9858ojiu55 -d geasamwa_shopdropdown5fji858derr"

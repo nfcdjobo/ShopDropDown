@@ -8,11 +8,11 @@
 
     {{-- Favicon --}}
     @if($banniere?->logo)
-        <link rel="icon" type="image/x-icon" href="{{ asset('storage/' . $banniere->logo) }}">
-        <link rel="shortcut icon" href="{{ asset('storage/' . $banniere->logo) }}">
-        <link rel="apple-touch-icon" href="{{ asset('storage/' . $banniere->logo) }}">
+        <link rel="icon" type="image/x-icon" href="{{Storage::url($banniere?->logo ?? 'images/icons/icon-192.png') }}">
+        <link rel="shortcut icon" href="{{ Storage::url($banniere?->logo ?? 'images/icons/icon-192.png') }}">
+        <link rel="apple-touch-icon" href="{{ Storage::url($banniere?->logo ?? 'images/icons/icon-192.png') }}">
     @else
-        <link rel="icon" type="image/x-icon" href="{{ asset('images/icons/favicon-32.png') }}">
+        <link rel="icon" type="image/x-icon" href="{{ Storage::url($banniere?->logo ?? 'images/icons/favicon-32.png') }}">
 
     @endif
 
@@ -30,16 +30,18 @@
 <body class="antialiased bg-ivory-100 text-ink"
       x-data="{ sidebar: false, userMenu: false }"
       :class="{ 'overflow-hidden lg:overflow-auto': sidebar }">
-
+ 
     @php
         // Définit l'item de nav actif à partir du nom de route courant.
         $routeName = request()->route()?->getName() ?? '';
         $nav = [
             ['label' => 'Tableau de bord', 'route' => 'admin.dashboard',  'icon' => 'fa-chart-line',  'active' => $routeName === 'admin.dashboard'],
             ['label' => 'Commandes',       'route' => 'admin.orders.index','icon' => 'fa-cart-shopping','active' => str_starts_with($routeName, 'admin.orders'), 'badge' => \App\Models\Order::where('status', \App\Enums\OrderStatus::Pending)->count()],
+            ['label' => 'Paiements',       'route' => 'admin.payments.index','icon' => 'fa-money-bill-wave','active' => str_starts_with($routeName, 'admin.payments'), 'badge' => \App\Models\Payment::where('needs_review', true)->count()],
             ['label' => 'Produits',        'route' => 'admin.products.index','icon' => 'fa-box',       'active' => str_starts_with($routeName, 'admin.products')],
             ['label' => 'Catégories',      'route' => 'admin.categories.index','icon' => 'fa-layer-group','active' => str_starts_with($routeName, 'admin.categories')],
             ['label' => 'Clients',      'route' => 'admin.users.index','icon' => 'fa-layer-group','active' => str_starts_with($routeName, 'admin.users')],
+            ['label' => 'Visiteurs',       'route' => 'admin.visitors.index','icon' => 'fa-satellite-dish','active' => str_starts_with($routeName, 'admin.visitors')],
             // Réservé au super administrateur (le contrôleur refuse aussi l'accès aux autres rôles)
             ...(auth()->user()?->isSuperAdmin()
                 ? [['label' => 'Administrateurs', 'route' => 'admin.administrators.index', 'icon' => 'fa-user-shield', 'active' => str_starts_with($routeName, 'admin.administrators')]]
@@ -54,14 +56,14 @@
 
         <div class="h-20 px-6 flex items-center gap-3 border-b border-ivory-50/10">
             @if($banniere?->logo)
-                <img src="{{ asset('storage/' . $banniere->logo) }}" class="w-9 h-9 rounded-full object-cover" alt="">
+                <img src="{{ Storage::url($banniere->logo) }}" class="w-9 h-9 rounded-full object-cover" alt="">
             @else
                 <span class="w-9 h-9 rounded-full bg-terracotta-500 text-white flex items-center justify-center font-display font-bold">
                     {{ strtoupper(substr($banniere?->appelation ?? 'S', 0, 1)) }}
                 </span>
             @endif
             <div>
-                <p class="font-display text-lg font-semibold leading-tight">{{ $banniere?->appelation ?? 'Shop' }}</p>
+                <p class="font-display text-lg font-semibold leading-tight">{{ $banniere?->appelation ?? 'Shop DropDown' }}</p>
                 <p class="text-[10px] uppercase tracking-widest text-ivory-50/50 font-semibold">Administration</p>
             </div>
         </div>
@@ -114,7 +116,7 @@
             <div class="h-16 px-5 flex items-center justify-between border-b border-ivory-50/10">
                 <div class="flex items-center gap-3">
                     <span class="w-8 h-8 rounded-full bg-terracotta-500 text-white flex items-center justify-center font-display font-bold text-sm">S</span>
-                    <span class="font-display text-lg font-semibold">Shop<span class="text-terracotta-500">·</span>DropDown</span>
+                    <span class="font-display text-lg font-semibold">Shop DropDown <span class="text-terracotta-500">·</span>Services</span>
                 </div>
                 <button @click="sidebar = false" class="w-9 h-9 rounded-full hover:bg-ivory-50/10 flex items-center justify-center" aria-label="Fermer">
                     <i class="fa-solid fa-xmark"></i>
@@ -217,7 +219,7 @@
         </header>
 
         {{-- Flash messages --}}
-        @if(session()->hasAny(['success', 'error', 'warning', 'info']))
+        @if(session()->hasAny(['success', 'error', 'warning', 'info']) || $errors->any())
             <div x-data="{ show: true }" x-show="show" x-init="setTimeout(() => show = false, 5000)" x-transition
                  class="fixed top-24 right-4 lg:right-8 z-50 max-w-sm">
                 @if(session('success'))
@@ -237,6 +239,17 @@
                         <i class="fa-solid fa-triangle-exclamation text-lg mt-0.5"></i>
                         <p class="text-sm font-medium flex-1">{{ session('warning') }}</p>
                         <button @click="show = false"><i class="fa-solid fa-xmark"></i></button>
+                    </div>
+                @elseif($errors->any())
+                    {{-- Erreurs de validation des formulaires sans affichage en ligne (ex. modification d'une taille) --}}
+                    <div class="bg-red-50 border border-red-200 text-red-900 rounded-2xl shadow-lift px-5 py-4 flex items-start gap-3">
+                        <i class="fa-solid fa-circle-exclamation text-lg mt-0.5"></i>
+                        <div class="text-sm font-medium flex-1">
+                            @foreach($errors->all() as $message)
+                                <p>{{ $message }}</p>
+                            @endforeach
+                        </div>
+                        <button @click="show = false" class="text-red-700/60 hover:text-red-900"><i class="fa-solid fa-xmark"></i></button>
                     </div>
                 @endif
             </div>

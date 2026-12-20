@@ -4,19 +4,49 @@
 @section('meta_description', 'Vérifiez votre panier et passez votre commande en quelques secondes.')
 
 @section('content')
+@php
+    // Devis par zone pour la bascule instantanée (le serveur recalcule tout à la validation)
+    $jsQuotes = collect($quotes)->map(fn ($q) => [
+        'shipping_fee'      => $q['shipping_fee'],
+        'full_amount'       => $q['full_amount'],
+        'deposit_amount'    => $q['deposit_amount'],
+        'deposit_available' => $q['deposit_available'],
+        'plans'             => array_map(fn ($p) => $p->value, $q['plans']),
+    ])->all();
+    $initialZone  = old('shipping_zone', \App\Enums\ShippingZone::Abidjan->value);
+    $initialPlans = $jsQuotes[$initialZone]['plans'] ?? [];
+    $initialPlan  = old('payment_plan', $paymentRequired ? ($initialPlans[0] ?? '') : 'on_delivery');
+@endphp
 
-    <div class="max-w-7xl mx-auto px-5 lg:px-10 py-8 lg:py-14">
+    <div class="max-w-7xl mx-auto px-5 lg:px-10 py-8 lg:py-14"
+         x-data="{
+            quotes: @js($jsQuotes),
+            zone: @js($initialZone),
+            plan: @js($initialPlan),
+            get q() { return this.quotes[this.zone] },
+            get plans() { return this.q.plans },
+            get payNow() { return this.plan === 'full' ? this.q.full_amount : (this.plan === 'deposit' ? this.q.deposit_amount : 0) },
+            get payLater() { return Math.max(0, this.q.full_amount - this.payNow) },
+            money(n) { return new Intl.NumberFormat('fr-FR').format(n) + ' FCFA' },
+            feeLabel(n) { return n > 0 ? this.money(n) : 'gratuite' },
+            init() {
+                if (!this.plans.includes(this.plan)) this.plan = this.plans[0] ?? '';
+                this.$watch('zone', () => { if (!this.plans.includes(this.plan)) this.plan = this.plans[0] ?? '' });
+            },
+         }">
 
         {{-- ── TITRE ────────────────────────────────────────────────── --}}
         <div class="mb-8 lg:mb-12">
-            <p class="text-xs uppercase tracking-widest text-terracotta-500 font-bold flex items-center gap-2">
+            <p class="eyebrow text-terracotta-600">
                 <i class="fa-solid fa-bolt"></i>
                 Commande rapide
             </p>
-            <h1 class="mt-2 font-display text-4xl lg:text-5xl font-semibold tracking-tight">
+            <h1 class="mt-2 font-display text-4xl lg:text-5xl font-bold tracking-tight">
                 Finaliser ma commande
             </h1>
-            <p class="mt-2 text-sm text-ink-muted">Paiement à la livraison · Aucun frais à l'avance</p>
+            <p class="mt-2 text-sm text-ink-muted">
+                {{ $paymentRequired ? 'Paiement sécurisé en ligne via CinetPay' : 'Paiement en ligne ou à la livraison' }}
+            </p>
         </div>
 
         <div class="grid lg:grid-cols-12 gap-8 lg:gap-12 items-start">
@@ -52,7 +82,7 @@
                         <form method="POST" action="{{ route('checkout.store') }}" class="p-6">
                             @csrf
 
-                            <h2 class="font-display text-xl font-semibold mb-5">Adresse de livraison25</h2>
+                            <h2 class="font-display text-xl font-semibold mb-5">Adresse de livraison</h2>
 
                             @if ($errors->any())
                                 <div class="mb-5 bg-red-50 border border-red-200 rounded-2xl px-5 py-4 flex items-start gap-3">
@@ -156,16 +186,20 @@
                                 </div>
                             </div>
 
-                            <button type="submit"
-                                class="mt-6 w-full h-14 rounded-2xl bg-terracotta-500 text-white font-semibold text-sm hover:bg-terracotta-700 transition-colors shadow-soft flex items-center justify-center gap-2.5">
+                            <div class="grid sm:grid-cols-2 gap-4 mt-4">
+                                @include('checkout.partials.delivery-payment')
+                            </div>
+
+                            <button type="submit" :disabled="plans.length === 0" :class="plans.length === 0 && 'opacity-50 cursor-not-allowed'"
+                                class="mt-6 w-full h-14 rounded-2xl btn-primary text-sm flex items-center justify-center gap-2.5">
                                 <i class="fa-solid fa-check-circle"></i>
-                                Confirmer ma commande
+                                <span x-text="payNow > 0 ? 'Payer ' + money(payNow) : 'Confirmer ma commande'">Confirmer ma commande</span>
                                 <i class="fa-solid fa-arrow-right text-xs"></i>
                             </button>
 
                             <p class="mt-3 text-[11px] text-ink-muted text-center flex items-center justify-center gap-1.5">
                                 <i class="fa-solid fa-lock text-[10px]"></i>
-                                Paiement uniquement à la livraison — rien à payer maintenant
+                                <span x-text="payNow > 0 ? 'Vous allez être redirigé vers la page de paiement sécurisée CinetPay' : 'Paiement à la livraison — rien à payer maintenant'"></span>
                             </p>
                         </form>
                     </div>
@@ -322,10 +356,14 @@
                                         </div>
                                     </div>
 
-                                    <button type="submit"
-                                        class="mt-6 w-full h-14 rounded-2xl bg-terracotta-500 text-white font-semibold text-sm hover:bg-terracotta-700 transition-colors shadow-soft flex items-center justify-center gap-2.5">
+                                    <div class="grid sm:grid-cols-2 gap-4 mt-4">
+                                        @include('checkout.partials.delivery-payment')
+                                    </div>
+
+                                    <button type="submit" :disabled="plans.length === 0" :class="plans.length === 0 && 'opacity-50 cursor-not-allowed'"
+                                        class="mt-6 w-full h-14 rounded-2xl btn-primary text-sm flex items-center justify-center gap-2.5">
                                         <i class="fa-solid fa-check-circle"></i>
-                                        Valider ma commande
+                                        <span x-text="payNow > 0 ? 'Valider et payer ' + money(payNow) : 'Valider ma commande'">Valider ma commande</span>
                                         <i class="fa-solid fa-arrow-right text-xs"></i>
                                     </button>
 
@@ -333,7 +371,7 @@
                                     <div
                                         class="mt-4 flex flex-col sm:flex-row items-center gap-3 sm:gap-6 justify-center text-[11px] text-ink-muted">
                                         <span class="flex items-center gap-1.5"><i class="fa-solid fa-lock text-[10px]"></i>
-                                            Paiement à la livraison</span>
+                                            <span x-text="payNow > 0 ? 'Paiement sécurisé CinetPay' : 'Paiement à la livraison'">Paiement sécurisé</span></span>
                                         <span class="flex items-center gap-1.5"><i
                                                 class="fa-solid fa-rotate-left text-[10px]"></i> Retour 7 jours</span>
                                         <span class="flex items-center gap-1.5"><i
@@ -412,7 +450,7 @@
                                     </div>
 
                                     <button type="submit"
-                                        class="mt-6 w-full h-14 rounded-2xl bg-ink text-ivory-50 font-semibold text-sm hover:bg-terracotta-500 transition-colors shadow-soft flex items-center justify-center gap-2.5">
+                                        class="mt-6 w-full h-14 rounded-2xl btn-primary text-sm flex items-center justify-center gap-2.5">
                                         <i class="fa-solid fa-right-to-bracket"></i>
                                         Me connecter et commander
                                     </button>
@@ -475,11 +513,9 @@
                                     <p class="text-sm font-semibold truncate leading-tight">
                                         {{ $item->product?->name ?? 'Produit' }}
                                     </p>
-                                    @if (!empty($item->options))
-                                        <p class="text-[11px] text-ink-muted truncate">
-                                            {{ collect($item->options)->map(fn($v, $k) => "$k: $v")->implode(' · ') }}
-                                        </p>
-                                    @endif
+                                    @foreach ($item->variant_labels as $variantLabel)
+                                        <p class="text-[11px] font-semibold text-terracotta-500 truncate">{{ $variantLabel }}</p>
+                                    @endforeach
                                     <p class="text-[11px] text-ink-muted mt-0.5">
                                         {{ number_format((float) $item->unit_price, 0, ',', ' ') }} FCFA ×
                                         {{ $item->quantity }}
@@ -500,24 +536,34 @@
                             <span class="text-ink-muted">Sous-total</span>
                             <span class="font-semibold">{{ $cart->formatted_subtotal }}</span>
                         </div>
-                        <div class="flex justify-between text-sm text-emerald-700">
-                            <span class="flex items-center gap-1.5">
+                        <div class="flex justify-between text-sm">
+                            <span class="flex items-center gap-1.5 text-ink-muted">
                                 <i class="fa-solid fa-truck text-[11px]"></i>
-                                Livraison
+                                <span x-text="zone === 'abidjan' ? 'Livraison (Abidjan)' : 'Expédition (hors Abidjan)'">Livraison</span>
                             </span>
-                            <span class="font-semibold">Gratuite</span>
-                        </div>
-                        <div class="flex justify-between text-sm text-emerald-700">
-                            <span class="flex items-center gap-1.5">
-                                <i class="fa-solid fa-credit-card text-[11px]"></i>
-                                Paiement
+                            <span class="font-semibold" :class="q.shipping_fee > 0 ? '' : 'text-emerald-700'" x-text="q.shipping_fee > 0 ? money(q.shipping_fee) : 'Gratuite'">
+                                {{ ($quotes['abidjan']['shipping_fee'] ?? 0) > 0 ? number_format($quotes['abidjan']['shipping_fee'], 0, ',', ' ') . ' FCFA' : 'Gratuite' }}
                             </span>
-                            <span class="font-semibold">À la livraison</span>
                         </div>
                         <div class="pt-2 border-t border-ink/10 flex justify-between items-baseline">
                             <span class="font-display text-base font-semibold">Total</span>
-                            <span
-                                class="font-display text-2xl font-semibold text-terracotta-500">{{ $cart->formatted_subtotal }}</span>
+                            <span class="font-display text-2xl font-semibold text-terracotta-500" x-text="money(q.full_amount)">
+                                {{ number_format($quotes['abidjan']['full_amount'] ?? $cart->subtotal, 0, ',', ' ') }} FCFA
+                            </span>
+                        </div>
+                        <div x-show="payNow > 0" x-cloak class="flex justify-between text-sm text-emerald-700">
+                            <span class="flex items-center gap-1.5">
+                                <i class="fa-solid fa-credit-card text-[11px]"></i>
+                                À payer maintenant
+                            </span>
+                            <span class="font-semibold" x-text="money(payNow)"></span>
+                        </div>
+                        <div x-show="payLater > 0" class="flex justify-between text-sm">
+                            <span class="flex items-center gap-1.5 text-ink-muted">
+                                <i class="fa-solid fa-hand-holding-dollar text-[11px]"></i>
+                                À payer à la livraison
+                            </span>
+                            <span class="font-semibold" x-text="money(payLater)"></span>
                         </div>
                     </div>
 

@@ -11,9 +11,36 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Support\Facades\DB;
 
+/**
+ * @property string $id
+ * @property string|null $user_id
+ * @property string|null $session_id
+ * @property \Illuminate\Support\Carbon|null $expires_at
+ * @property \Illuminate\Support\Carbon|null $created_at
+ * @property \Illuminate\Support\Carbon|null $updated_at
+ * @property-read string $formatted_subtotal
+ * @property-read bool $is_empty
+ * @property-read int|null $items_count
+ * @property-read float $subtotal
+ * @property-read \Illuminate\Database\Eloquent\Collection<int, \App\Models\CartItem> $items
+ * @property-read \App\Models\User|null $user
+ * @method static Builder<static>|Cart forGuest(string $sessionId)
+ * @method static Builder<static>|Cart forUser(string $userId)
+ * @method static Builder<static>|Cart newModelQuery()
+ * @method static Builder<static>|Cart newQuery()
+ * @method static Builder<static>|Cart query()
+ * @method static Builder<static>|Cart whereCreatedAt($value)
+ * @method static Builder<static>|Cart whereExpiresAt($value)
+ * @method static Builder<static>|Cart whereId($value)
+ * @method static Builder<static>|Cart whereSessionId($value)
+ * @method static Builder<static>|Cart whereUpdatedAt($value)
+ * @method static Builder<static>|Cart whereUserId($value)
+ * @mixin \Eloquent
+ */
 class Cart extends Model
 {
     use HasFactory, HasUuids;
+    protected $table = 'carts';
 
     protected $fillable = [
         'user_id',
@@ -55,7 +82,7 @@ class Cart extends Model
         return $query->whereNull('user_id')->where('session_id', $sessionId);
     }
 
-    public function scopeForUser(Builder $query, int $userId): Builder
+    public function scopeForUser(Builder $query, string $userId): Builder
     {
         return $query->where('user_id', $userId);
     }
@@ -93,14 +120,23 @@ class Cart extends Model
     */
 
     /**
-     * Ajoute un produit au panier, ou incrémente la quantité s'il y est déjà.
-     * Le prix est remis au prix courant du produit (protection contre un prix obsolète).
+     * Ajoute un produit au panier, ou incrémente la ligne ayant les mêmes choix.
+     *
+     * @param  array<string,string>  $choices  [product_id => variant_id]
      */
-    public function addProduct(Product $product, int $quantity = 1): CartItem
+    public function addProduct(Product $product, int $quantity = 1, array $choices = []): CartItem
     {
-        return DB::transaction(function () use ($product, $quantity) {
+        // Lève une ValidationException si une taille ou pointure manque
+        $choices = $product->resolveSelection($choices)->map->id->all();
+        $key     = CartItem::selectionKey($choices);
+
+        return DB::transaction(function () use ($product, $quantity, $choices, $key) {
             /** @var CartItem|null $item */
-            $item = $this->items()->where('product_id', $product->id)->lockForUpdate()->first();
+            $item = $this->items()
+                ->where('product_id', $product->id)
+                ->where('selection_key', $key)
+                ->lockForUpdate()
+                ->first();
 
             if ($item) {
                 $item->quantity  += $quantity;
@@ -110,16 +146,22 @@ class Cart extends Model
             }
 
             return $this->items()->create([
-                'product_id' => $product->id,
-                'quantity'   => $quantity,
-                'unit_price' => $product->price,
+                'product_id'    => $product->id,
+                'selection_key' => $key,
+                'options'       => $choices ? ['variants' => $choices] : null,
+                'quantity'      => $quantity,
+                'unit_price'    => $product->price,
             ]);
         });
     }
 
-    public function updateQuantity(Product $product, int $quantity): ?CartItem
+    public function updateQuantity(Product $product, int $quantity, string $selectionKey = ''): ?CartItem
     {
-        $item = $this->items()->where('product_id', $product->id)->first();
+        $item = $this->items()
+            ->where('product_id', $product->id)
+            ->where('selection_key', $selectionKey)
+            ->first();
+
         if (!$item) {
             return null;
         }
@@ -133,9 +175,12 @@ class Cart extends Model
         return $item;
     }
 
-    public function removeProduct(Product $product): void
+    public function removeProduct(Product $product, string $selectionKey = ''): void
     {
-        $this->items()->where('product_id', $product->id)->delete();
+        $this->items()
+            ->where('product_id', $product->id)
+            ->where('selection_key', $selectionKey)
+            ->delete();
     }
 
     public function clear(): void
@@ -155,13 +200,17 @@ class Cart extends Model
 
         DB::transaction(function () use ($guestCart) {
             foreach ($guestCart->items as $guestItem) {
-                $existing = $this->items()->where('product_id', $guestItem->product_id)->first();
+                $existing = $this->items()
+                    ->where('product_id', $guestItem->product_id)
+                    ->where('selection_key', $guestItem->selection_key)
+                    ->first();
 
                 if ($existing) {
                     $existing->increment('quantity', $guestItem->quantity);
                 } else {
                     $this->items()->create([
                         'product_id' => $guestItem->product_id,
+                        'selection_key' => $guestItem->selection_key,
                         'quantity'   => $guestItem->quantity,
                         'unit_price' => $guestItem->unit_price,
                         'options'    => $guestItem->options,

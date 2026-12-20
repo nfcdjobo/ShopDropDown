@@ -1,4 +1,5 @@
 <?php
+// 2026_04_19_100011_create_notifications_table.php
 
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;

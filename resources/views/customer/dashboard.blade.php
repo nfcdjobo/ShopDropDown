@@ -40,34 +40,45 @@ function statusBadge(\App\Enums\OrderStatus $status): string {
     @endif
 
     {{-- ── EN-TÊTE ───────────────────────────────────────────────────── --}}
-    <div class="flex items-center justify-between gap-4 mb-8">
-        <div>
-            <p class="text-xs uppercase tracking-widest text-terracotta-500 font-bold flex items-center gap-2">
-                <i class="fa-solid fa-user-circle"></i>
-                Espace client
-            </p>
-            <h1 class="mt-1 font-display text-3xl lg:text-4xl font-semibold tracking-tight">
-                Bonjour, {{ $user->first_name }} 👋
-            </h1>
+    <div class="relative bg-brand rounded-[2rem] overflow-hidden px-6 py-7 lg:px-10 lg:py-9 mb-6 flex items-center justify-between gap-4 shadow-[0_30px_60px_-34px_rgba(194,65,12,.9)]">
+        <div class="absolute inset-0 bg-circuit opacity-90 pointer-events-none" aria-hidden="true"></div>
+        <div class="absolute -right-8 -bottom-14 w-44 h-44 rounded-[30%] bg-white/10 rotate-12 pointer-events-none" aria-hidden="true"></div>
+        <div class="relative flex items-center gap-4">
+            <span class="hidden sm:flex shrink-0 w-14 h-14 rounded-[30%] bg-white text-terracotta-600 items-center justify-center font-display font-extrabold text-xl">
+                {{ $user->initials }}
+            </span>
+            <div>
+                <p class="eyebrow text-white/80">
+                    <i class="fa-solid fa-user-circle"></i>
+                    Espace client
+                </p>
+                <h1 class="mt-1 font-display text-3xl lg:text-4xl font-extrabold tracking-tight">
+                    Bonjour, {{ $user->first_name }} 👋
+                </h1>
+            </div>
         </div>
         <a href="{{ route('customer.profile.edit') }}"
-           class="hidden sm:inline-flex items-center gap-2 text-sm font-medium text-ink-muted hover:text-ink border border-ink/15 rounded-xl px-4 py-2 hover:border-ink/30 transition-colors">
+           class="relative hidden sm:inline-flex btn-light items-center gap-2 text-sm rounded-full h-11 px-5">
             <i class="fa-solid fa-pen text-xs"></i>
             Mon profil
         </a>
     </div>
 
     {{-- ── STATS ─────────────────────────────────────────────────────── --}}
-    <div class="grid grid-cols-3 gap-4 mb-10">
+    <div class="grid grid-cols-3 gap-3 sm:gap-4 mb-10">
         @foreach([
-            ['label' => 'Commandes',  'value' => $stats['total_orders'],     'icon' => 'fa-bag-shopping',  'color' => 'text-ink'],
-            ['label' => 'En cours',   'value' => $stats['active_orders'],    'icon' => 'fa-truck',          'color' => 'text-terracotta-500'],
-            ['label' => 'Livrées',    'value' => $stats['delivered_orders'], 'icon' => 'fa-circle-check',   'color' => 'text-emerald-600'],
+            ['label' => 'Commandes',  'value' => $stats['total_orders'],     'icon' => 'fa-bag-shopping',  'color' => 'bg-terracotta-600 text-white'],
+            ['label' => 'En cours',   'value' => $stats['active_orders'],    'icon' => 'fa-truck',          'color' => 'bg-terracotta-100 text-terracotta-600'],
+            ['label' => 'Livrées',    'value' => $stats['delivered_orders'], 'icon' => 'fa-circle-check',   'color' => 'bg-emerald-50 text-emerald-600'],
         ] as $stat)
-            <div class="bg-white rounded-2xl shadow-soft ring-1 ring-ink/5 px-5 py-5 text-center">
-                <i class="fa-solid {{ $stat['icon'] }} text-xl {{ $stat['color'] }} mb-2"></i>
-                <p class="font-display text-3xl font-semibold">{{ $stat['value'] }}</p>
-                <p class="text-xs text-ink-muted mt-0.5">{{ $stat['label'] }}</p>
+            <div class="bg-white rounded-2xl shadow-soft ring-1 ring-ink/5 p-4 sm:px-5 sm:py-5 flex flex-col sm:flex-row items-center sm:items-center gap-2 sm:gap-4 text-center sm:text-left">
+                <span class="hex shrink-0 w-11 h-11 sm:w-12 sm:h-12 {{ $stat['color'] }} flex items-center justify-center">
+                    <i class="fa-solid {{ $stat['icon'] }} text-lg"></i>
+                </span>
+                <span>
+                    <span class="block font-display text-2xl sm:text-3xl font-extrabold leading-none">{{ $stat['value'] }}</span>
+                    <span class="block text-xs text-ink-muted mt-1">{{ $stat['label'] }}</span>
+                </span>
             </div>
         @endforeach
     </div>
@@ -156,8 +167,8 @@ function statusBadge(\App\Enums\OrderStatus $status): string {
     <div class="mt-10 grid sm:grid-cols-2 gap-4">
         <a href="{{ route('customer.profile.edit') }}"
            class="flex items-center gap-4 bg-white rounded-2xl ring-1 ring-ink/5 shadow-soft px-5 py-5 hover:ring-terracotta-200 transition-all group">
-            <div class="w-10 h-10 rounded-xl bg-sand-100 flex items-center justify-center shrink-0">
-                <i class="fa-solid fa-user-pen text-ink-muted"></i>
+            <div class="w-10 h-10 rounded-[30%] bg-terracotta-50 flex items-center justify-center shrink-0">
+                <i class="fa-solid fa-user-pen text-terracotta-600"></i>
             </div>
             <div>
                 <p class="text-sm font-semibold">Mon profil</p>
@@ -168,8 +179,8 @@ function statusBadge(\App\Enums\OrderStatus $status): string {
 
         <a href="{{ route('password.change') }}"
            class="flex items-center gap-4 bg-white rounded-2xl ring-1 ring-ink/5 shadow-soft px-5 py-5 hover:ring-terracotta-200 transition-all group">
-            <div class="w-10 h-10 rounded-xl bg-sand-100 flex items-center justify-center shrink-0">
-                <i class="fa-solid fa-key text-ink-muted"></i>
+            <div class="w-10 h-10 rounded-[30%] bg-terracotta-50 flex items-center justify-center shrink-0">
+                <i class="fa-solid fa-key text-terracotta-600"></i>
             </div>
             <div>
                 <p class="text-sm font-semibold">Mot de passe</p>

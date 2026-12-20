@@ -4,6 +4,7 @@
 
 use App\Http\Middleware\EnsureIsAdmin;
 use App\Http\Middleware\EnsureMustChangePassword;
+use App\Http\Middleware\TrackVisitor;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
@@ -21,6 +22,9 @@ return Application::configure(basePath: dirname(__DIR__))
         // Derrière Nginx (reverse proxy) : fait confiance à X-Forwarded-Proto
         // pour générer des URLs en https://
         $middleware->trustProxies(at: '*');
+
+        // Suivi des appareils et actions des visiteurs (jamais les administrateurs connectés)
+        $middleware->web(append: [TrackVisitor::class]);
 
         $middleware->alias([
             'must.change.password' => EnsureMustChangePassword::class,

@@ -1,5 +1,5 @@
 <?php
-
+// 2026_04_19_100002_create_cache_and_jobs_tables.php
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
@@ -22,6 +22,7 @@ return new class extends Migration
             END;
             $$ LANGUAGE plpgsql VOLATILE;
         SQL);
+
 
         Schema::create('cache', function (Blueprint $table) {
             $table->string('key')->primary();

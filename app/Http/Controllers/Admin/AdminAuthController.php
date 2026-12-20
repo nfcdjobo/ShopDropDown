@@ -2,8 +2,10 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Exceptions\TwoFactorException;
 use App\Http\Controllers\Controller;
 use App\Models\User;
+use App\Services\TwoFactorService;
 use Illuminate\Auth\Events\PasswordReset;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -27,9 +29,15 @@ use Throwable;
  *  - Gérer le "mot de passe oublié" pour TOUS les comptes (clients et administrateurs) :
  *    les clients créés automatiquement au checkout reçoivent un mot de passe par défaut
  *    et doivent pouvoir le réinitialiser
+ *  - Exiger la double authentification : après un mot de passe correct, un code
+ *    à usage unique est envoyé par email (TwoFactorController termine la connexion)
  */
 class AdminAuthController extends Controller
 {
+    public function __construct(
+        private readonly TwoFactorService $twoFactor,
+    ) {}
+
     // ────────────────────────────────────────────────────────────────
     //  Login
     // ────────────────────────────────────────────────────────────────
@@ -70,7 +78,9 @@ class AdminAuthController extends Controller
             ]);
         }
 
-        if (!Auth::attempt($credentials, $request->boolean('remember'))) {
+        // Vérifie le mot de passe SANS ouvrir de session : la connexion n'a lieu
+        // qu'après validation du code envoyé par email.
+        if (!Auth::validate($credentials)) {
             RateLimiter::hit($throttleKey, 60);
 
             throw ValidationException::withMessages([
@@ -78,41 +88,44 @@ class AdminAuthController extends Controller
             ]);
         }
 
-        // Vérification rôle APRÈS l'authentification pour éviter les énumérations
+        // Vérification rôle APRÈS le mot de passe pour éviter les énumérations
         /**
          * @var User $user
          */
-        $user = Auth::user();
+        $user = Auth::getLastAttempted();
         if (!$user->isAdmin() || !$user->is_active) {
-            Auth::logout();
-            $request->session()->invalidate();
-
             throw ValidationException::withMessages([
                 'email' => 'Accès non autorisé.',
             ]);
         }
 
         RateLimiter::clear($throttleKey);
-        $request->session()->regenerate();
 
-        // Mettre à jour last_login_at
-        $user->forceFill(['last_login_at' => now()])->save();
+        // Double authentification obligatoire : envoi du code par email
+        try {
+            $this->twoFactor->start(
+                $request,
+                $user,
+                TwoFactorService::CONTEXT_ADMIN,
+                $request->boolean('remember'),
+            );
+        } catch (TwoFactorException $e) {
+            throw ValidationException::withMessages(['email' => $e->getMessage()]);
+        }
 
-        return redirect()
-            ->intended(route('admin.dashboard'))
-            ->with('success', "Bienvenue, {$user->first_name} !");
+        return redirect()->route('admin.two-factor.show');
     }
 
     /**
      * POST /admin/logout
      */
     public function logout(Request $request): RedirectResponse
-    {
+    { 
         Auth::logout();
         $request->session()->invalidate();
         $request->session()->regenerateToken();
 
-        return redirect()->route('admin.login');
+        return redirect()->route('home');
     }
 
     // ────────────────────────────────────────────────────────────────
@@ -252,9 +265,7 @@ class AdminAuthController extends Controller
         if ($status === Password::PASSWORD_RESET) {
             RateLimiter::clear($throttleKey);
 
-            return redirect()
-                ->to($this->loginUrlFor($resetUser))
-                ->with('success', 'Mot de passe réinitialisé avec succès. Vous pouvez vous connecter.');
+            return redirect()->to($this->loginUrlFor($resetUser))->with('success', 'Mot de passe réinitialisé avec succès. Vous pouvez vous connecter.');
         }
 
         // Aide au diagnostic (jamais le jeton ni le mot de passe dans les logs)
@@ -289,6 +300,7 @@ class AdminAuthController extends Controller
             return route('admin.login');
         }
 
-        return Route::has('login') ? route('login') : url('/');
+        return url('/');
+        // return Route::has('login') ? route('login') : url('/');
     }
 }

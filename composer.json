@@ -13,9 +13,10 @@
         "intervention/image-laravel": "^4.1",
         "laravel/framework": "^13.0",
         "laravel/tinker": "^3.0",
-        "league/flysystem-aws-s3-v3": "^3.35"
+        "symfony/html-sanitizer": "^8.2"
     },
     "require-dev": {
+        "barryvdh/laravel-ide-helper": "^3.8",
         "fakerphp/faker": "^1.23",
         "laravel/pail": "^1.2.5",
         "laravel/pint": "^1.27",

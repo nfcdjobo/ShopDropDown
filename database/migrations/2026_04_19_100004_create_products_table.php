@@ -1,5 +1,5 @@
 <?php
-
+// 2026_04_19_100004_create_products_table.php
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
@@ -70,6 +70,36 @@ return new class extends Migration
             // rating_value : 0.0 à 5.0 par pas de 0.1 → permet « 4.7 », « 4.8 »…
             $table->decimal('rating_value', 2, 1)->nullable();
             $table->unsignedInteger('rating_count')->default(0);
+
+
+            // Délai de disponibilité / livraison annoncé au client.
+            //
+            // Stratégie : on stocke un intervalle structuré (min/max jours)
+            // pour permettre tri, filtrage et affichage normalisé,
+            // ET un libellé personnalisé qui surcharge l'intervalle
+            // pour les cas marketing : « En précommande », « Livraison 24h », etc.
+            //
+            // Pertinent pour 'simple' et 'package'. Les 'item' héritent du package parent.
+            $table->unsignedSmallInteger('availability_min_days')
+                ->nullable()
+                ->after('low_stock_threshold');
+
+            $table->unsignedSmallInteger('availability_max_days')
+                ->nullable()
+                ->after('availability_min_days');
+
+            $table->string('availability_label')
+                ->nullable()
+                ->after('availability_max_days');
+
+            // Durée d'urgence glissante affichée à chaque visiteur.
+            // Le compteur redémarre côté client à chaque expiration —
+            // l'offre ne se termine jamais réellement.
+            $table->unsignedSmallInteger('offer_duration_hours')
+                ->nullable()
+                ->after('availability_label');
+
+            $table->string('featured_image_disk', 30)->nullable()->after('featured_image');
 
             $table->timestamps();
             $table->softDeletes();

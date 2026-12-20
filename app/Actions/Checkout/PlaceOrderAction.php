@@ -2,6 +2,9 @@
 
 namespace App\Actions\Checkout;
 
+use App\Enums\PaymentMethod;
+use App\Enums\PaymentPlan;
+use App\Enums\ShippingZone;
 use App\Exceptions\CheckoutException;
 use App\Models\Cart;
 use App\Models\Order;
@@ -10,14 +13,17 @@ use App\Models\User;
 use App\Notifications\NewOrderNotification;
 use App\Notifications\OrderConfirmationNotification;
 use App\Notifications\WelcomeWithDefaultPasswordNotification;
+use App\Services\Payment\CheckoutPricing;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
+use Illuminate\Validation\ValidationException;
 
 class PlaceOrderAction
 {
     public function __construct(
         private readonly CreateGuestUserAction $createGuestUser,
+        private readonly CheckoutPricing $pricing,
     ) {}
 
     /**
@@ -98,15 +104,30 @@ class PlaceOrderAction
         foreach ($cart->items as $item) {
             $product = $item->product()->lockForUpdate()->first();
 
-            if (!$product || !$product->canBeOrdered($item->quantity)) {
+            $choices = $item->options['variants'] ?? [];
+
+            if (!$product || !$product->canBeOrdered($item->quantity, $choices)) {
+                $detail = $item->variant_labels ? ' (' . implode(', ', $item->variant_labels) . ')' : '';
+
                 throw new CheckoutException(
-                    "Le produit « {$item->product?->name} » n'est plus disponible dans la quantité demandée."
+                    "Le produit « {$item->product?->name} »{$detail} n'est plus disponible dans la quantité demandée."
                 );
             }
         }
 
-        $subtotal    = (float) $cart->subtotal;
-        $shippingFee = 0.0; // À remplacer plus tard par un ShippingCalculator dédié
+        // Montants recalculés côté serveur (frais de livraison par produit et par zone, acompte)
+        $zone  = ShippingZone::tryFrom((string) ($shipping['shipping_zone'] ?? '')) ?? ShippingZone::Abidjan;
+        $plan  = PaymentPlan::tryFrom((string) ($shipping['payment_plan'] ?? '')) ?? PaymentPlan::OnDelivery;
+        $quote = $this->pricing->quote($cart, $zone);
+
+        if (!in_array($plan, $quote['plans'], true)) {
+            throw new CheckoutException($quote['plans'] === []
+                ? 'Le paiement en ligne est momentanément indisponible. Veuillez réessayer plus tard ou nous contacter.'
+                : "Ce mode de paiement n'est pas disponible pour cette commande.");
+        }
+
+        $subtotal    = (float) $quote['subtotal'];
+        $shippingFee = (float) $quote['shipping_fee'];
         $discount    = 0.0;
         $tax         = 0.0;
         $total       = $subtotal + $shippingFee + $tax - $discount;
@@ -123,6 +144,7 @@ class PlaceOrderAction
             'shipping_city'      => $shipping['city']      ?? '',
             'shipping_address'   => $shipping['address']   ?? '',
             'shipping_notes'     => $shipping['notes']     ?? null,
+            'shipping_zone'      => $zone,
 
             // Montants
             'subtotal'           => $subtotal,
@@ -132,6 +154,13 @@ class PlaceOrderAction
             'total'              => $total,
             'currency'           => 'XOF',
 
+            // Paiement : en ligne (total ou acompte) ou à la livraison
+            'payment_plan'       => $plan,
+            'payment_method'     => $plan->isOnline() ? PaymentMethod::CinetPay : PaymentMethod::CashOnDelivery,
+            'amount_due_online'  => $this->pricing->onlineAmount($quote, $plan),
+            'amount_paid'        => 0,
+            'payment_expires_at' => $plan->isOnline() ? now()->addHours(max(1, (int) config('payment.unpaid_order_ttl_hours', 24))) : null,
+
             // Contexte technique
             'ip_address'         => $request->ip(),
             'user_agent'         => $request->userAgent(),
@@ -139,10 +168,24 @@ class PlaceOrderAction
 
         // Lignes de commande + décrément stock
         foreach ($cart->items as $cartItem) {
-            $order->items()->create(OrderItem::fromCartItem($cartItem));
+            $order->items()->create([
+                ...OrderItem::fromCartItem($cartItem),
+                'deposit_percent' => $plan === PaymentPlan::Deposit ? ($quote['lines'][$cartItem->id]['deposit_percent'] ?? null) : null,
+                'shipping_fee'    => $quote['lines'][$cartItem->id]['shipping_fee'] ?? 0,
+            ]);
 
             if ($cartItem->product) {
-                $cartItem->product->decrementStock($cartItem->quantity);
+
+                // Décrément atomique, par taille / pointure si le produit en a.
+                // Si un autre client a pris le dernier article entre-temps, la transaction est annulée.
+                try {
+                    $cartItem->product->decrementStock($cartItem->quantity, $cartItem->options['variants'] ?? []);
+                } catch (ValidationException) {
+                    throw new CheckoutException(
+                        "Le produit « {$cartItem->product->name} » n'est plus disponible dans la quantité demandée."
+                    );
+                }
+
                 $cartItem->product->increment('orders_count', $cartItem->quantity);
             }
         }
@@ -165,10 +208,16 @@ class PlaceOrderAction
         if ($isNewUser && $plainPassword !== null) {
             // Nouveau client : bienvenue + confirmation + identifiants provisoires
             $user->notify(new WelcomeWithDefaultPasswordNotification($order, $plainPassword));
-        } else {
+        } elseif (!$order->requiresOnlinePayment()) {
             // Client existant : confirmation commande uniquement
+            // (commande à payer en ligne : le reçu de paiement fait office de confirmation)
             $user->notify(new OrderConfirmationNotification($order));
-            
+        }
+
+        // Commande à payer en ligne : les admins sont prévenus à la réception du paiement
+        // (OrderPaymentService), pas pour une commande qui ne sera peut-être jamais payée.
+        if ($order->requiresOnlinePayment()) {
+            return;
         }
 
         // --- Admins (mail + in-app database + web push si abonnés) ---

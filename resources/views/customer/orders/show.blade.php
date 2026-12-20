@@ -1,10 +1,11 @@
 @extends('layouts.app')
 
-@section('title', 'Commande ' . $order->order_number . ' — Shop DropDown')
+@section('title', 'Commande ' . $order->order_number . ' — ' . ($banniere?->appelation ?? 'Shop DropDown'))
 
 @php
 $orderSuccess = session('order_success'); // array{order_number, is_new_user, password_emailed}
 
+if (!function_exists('statusBadge')) {
 function statusBadge(\App\Enums\OrderStatus $status): string {
     return match($status) {
         \App\Enums\OrderStatus::Pending    => 'bg-amber-50 text-amber-700 ring-amber-200',
@@ -16,8 +17,10 @@ function statusBadge(\App\Enums\OrderStatus $status): string {
         \App\Enums\OrderStatus::Refunded   => 'bg-slate-50 text-slate-600 ring-slate-200',
     };
 }
+}
 
 // Icône par étape de timeline
+if (!function_exists('timelineIcon')) {
 function timelineIcon(string $toStatus): string {
     return match($toStatus) {
         'pending'    => 'fa-clock',
@@ -29,6 +32,7 @@ function timelineIcon(string $toStatus): string {
         'refunded'   => 'fa-rotate-left',
         default      => 'fa-circle-dot',
     };
+}
 }
 @endphp
 
@@ -51,10 +55,14 @@ function timelineIcon(string $toStatus): string {
                 </div>
                 <div>
                     <p class="text-white font-display font-semibold text-lg leading-tight">
-                        Commande {{ $order->order_number }} confirmée !
+                        Commande {{ $order->order_number }} {{ $order->awaitsOnlinePayment() ? 'enregistrée' : 'confirmée' }} !
                     </p>
                     <p class="text-white/80 text-sm mt-1">
-                        Votre commande est en cours de traitement. Vous recevrez un email de confirmation.
+                        @if ($order->awaitsOnlinePayment())
+                            Il reste à régler le paiement en ligne pour que nous puissions la traiter.
+                        @else
+                            Votre commande est en cours de traitement. Vous recevrez un email de confirmation.
+                        @endif
                     </p>
                 </div>
             </div>
@@ -81,7 +89,11 @@ function timelineIcon(string $toStatus): string {
                     <div class="flex items-start gap-3">
                         <i class="fa-solid fa-envelope-circle-check text-emerald-600 mt-0.5"></i>
                         <p class="text-sm text-ink">
-                            Une confirmation a été envoyée à <strong>{{ $order->shipping_email }}</strong>.
+                            @if ($order->requiresOnlinePayment())
+                                Un reçu sera envoyé à <strong>{{ $order->shipping_email }}</strong> dès réception du paiement.
+                            @else
+                                Une confirmation a été envoyée à <strong>{{ $order->shipping_email }}</strong>.
+                            @endif
                         </p>
                     </div>
                 @endif
@@ -104,8 +116,8 @@ function timelineIcon(string $toStatus): string {
             <i class="fa-solid fa-arrow-left text-sm text-ink-muted"></i>
         </a>
         <div>
-            <p class="text-xs uppercase tracking-widest text-terracotta-500 font-bold">Mes commandes</p>
-            <h1 class="font-display text-2xl lg:text-3xl font-semibold tracking-tight flex items-center gap-3">
+            <p class="eyebrow text-terracotta-600">Mes commandes</p>
+            <h1 class="font-display text-2xl lg:text-3xl font-bold tracking-tight flex items-center gap-3">
                 {{ $order->order_number }}
                 <span class="text-sm font-semibold px-2.5 py-1 rounded-full ring-1 {{ statusBadge($order->status) }}">
                     {{ $order->status->label() }}
@@ -118,6 +130,9 @@ function timelineIcon(string $toStatus): string {
 
         {{-- ── COL GAUCHE : articles + livraison (3/5) ─────────────────── --}}
         <div class="lg:col-span-3 space-y-6">
+
+            {{-- Paiement (en ligne / à la livraison) --}}
+            @include('customer.orders.partials.payment')
 
             {{-- Articles commandés --}}
             <div class="bg-white rounded-2xl ring-1 ring-ink/5 shadow-soft overflow-hidden">
@@ -143,11 +158,9 @@ function timelineIcon(string $toStatus): string {
                             {{-- Infos --}}
                             <div class="flex-1 min-w-0">
                                 <p class="text-sm font-semibold truncate">{{ $item->product_name }}</p>
-                                @if(!empty($item->product_options))
-                                    <p class="text-xs text-ink-muted truncate mt-0.5">
-                                        {{ collect($item->product_options)->map(fn($v, $k) => "$k : $v")->implode(' · ') }}
-                                    </p>
-                                @endif
+                                @foreach($item->option_labels as $optionLabel)
+                                    <p class="text-xs font-semibold text-terracotta-500 mt-0.5">{{ $optionLabel }}</p>
+                                @endforeach
                                 <p class="text-xs text-ink-muted mt-0.5">
                                     {{ number_format((float)$item->unit_price, 0, ',', ' ') }} FCFA × {{ $item->quantity }}
                                 </p>
@@ -168,7 +181,7 @@ function timelineIcon(string $toStatus): string {
                         <span>{{ number_format((float)$order->subtotal, 0, ',', ' ') }} {{ $order->currency }}</span>
                     </div>
                     <div class="flex justify-between text-sm text-emerald-700">
-                        <span>Livraison</span>
+                        <span>{{ $order->shipping_zone === \App\Enums\ShippingZone::Outside ? 'Expédition' : 'Livraison' }}</span>
                         <span class="font-semibold">{{ $order->shipping_fee > 0 ? number_format((float)$order->shipping_fee, 0, ',', ' ').' '.$order->currency : 'Gratuite' }}</span>
                     </div>
                     <div class="flex justify-between font-display font-semibold pt-2 border-t border-ink/10">
@@ -249,7 +262,17 @@ function timelineIcon(string $toStatus): string {
                 {{-- Info paiement --}}
                 <div class="mt-6 pt-5 border-t border-ink/5 flex items-center gap-2 text-xs text-ink-muted">
                     <i class="fa-solid fa-lock text-[11px]"></i>
-                    <span>Paiement à la livraison — rien à payer maintenant.</span>
+                    <span>
+                        @if ($order->awaitsOnlinePayment())
+                            Paiement en ligne attendu : {{ number_format($order->online_amount_remaining, 0, ',', ' ') }} {{ $order->currency }}.
+                        @elseif ($order->payment_status === \App\Enums\PaymentStatus::Paid)
+                            Commande entièrement payée.
+                        @elseif ($order->amount_due_on_delivery > 0)
+                            Reste à payer à la livraison : {{ number_format($order->amount_due_on_delivery, 0, ',', ' ') }} {{ $order->currency }}.
+                        @else
+                            Paiement à la livraison — rien à payer maintenant.
+                        @endif
+                    </span>
                 </div>
             </div>
         </div>

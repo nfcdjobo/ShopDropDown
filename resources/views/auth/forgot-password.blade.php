@@ -3,7 +3,7 @@
 <head>
     @php
         $siteName        = $banniere?->appelation ?? config('app.name', 'Shop DropDown');
-        $logoUrl         = $banniere?->logo ? asset('storage/'.$banniere->logo) : null;
+        $logoUrl         = Storage::url($banniere?->logo ?? 'images/icons/icon-192.png');
     @endphp
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">

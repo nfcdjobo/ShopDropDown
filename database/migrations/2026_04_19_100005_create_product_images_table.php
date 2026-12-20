@@ -1,5 +1,5 @@
 <?php
-
+// 2026_04_19_100005_create_product_images_table.php
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
@@ -16,6 +16,8 @@ return new class extends Migration
             $table->string('path');
             $table->string('alt_text')->nullable();
             $table->unsignedInteger('sort_order')->default(0);
+
+            $table->string('disk', 30)->default('public')->after('path');
             $table->timestamps();
             $table->softDeletes();
 

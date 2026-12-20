@@ -34,6 +34,13 @@ class GuestCheckoutRequest extends FormRequest
             'city'       => ['required', 'string', 'max:80'],
             'address'    => ['required', 'string', 'max:255'],
             'notes'      => ['nullable', 'string', 'max:500'],
+
+            // Zone de livraison et façon de payer (montants recalculés côté serveur)
+            'shipping_zone' => ['required', Rule::enum(\App\Enums\ShippingZone::class)],
+            'payment_plan'  => ['required', Rule::enum(\App\Enums\PaymentPlan::class)],
+            'operator'      => \App\Services\Payment\PaymentMethods::choiceRequired()
+                ? ['nullable', 'required_unless:payment_plan,on_delivery', Rule::in(array_keys(\App\Services\Payment\PaymentMethods::available()))]
+                : ['nullable', 'string'],
         ];
     }
 
@@ -42,6 +49,7 @@ class GuestCheckoutRequest extends FormRequest
         return [
             'email.unique' => 'Cet email est déjà associé à un compte. Veuillez vous connecter ou utiliser un autre email.',
             'phone.regex'  => 'Numéro de téléphone invalide.',
+            'operator.required_unless' => 'Choisissez votre moyen de paiement (Orange Money, MTN, Moov ou Wave).',
         ];
     }
 
@@ -55,6 +63,9 @@ class GuestCheckoutRequest extends FormRequest
             'city'       => 'ville',
             'address'    => 'adresse de livraison',
             'notes'      => 'instructions de livraison',
+            'shipping_zone' => 'zone de livraison',
+            'payment_plan'  => 'mode de paiement',
+            'operator'      => 'moyen de paiement',
         ];
     }
 

@@ -7,9 +7,11 @@ services:
     expose:
       - "80"
     env_file:
-      - .env
+      - /opt/config_docker/traefik/volume_env/shopdropdown.env
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     volumes:
-      - ./.env:/var/www/app/.env:ro
+      - /opt/config_docker/traefik/volume_env/shopdropdown.env:/var/www/app/.env:ro
       - ./docker-entrypoint.sh:/var/www/app/docker-entrypoint.sh:ro
       - shopdropdown_storage:/var/www/app/storage/app
       - shopdropdown_logs:/var/log
@@ -21,7 +23,6 @@ services:
       - "traefik.http.routers.shopdropdown.tls.certresolver=letsencrypt"
       - "traefik.http.services.shopdropdown.loadbalancer.server.port=80"
     networks:
-      - shopdropdown_net
       - traefik_net
 
   queue:
@@ -34,11 +35,14 @@ services:
     command: ["php", "artisan", "queue:work", "--sleep=3", "--tries=3", "--timeout=90", "--max-time=3600"]
     stop_grace_period: 90s
     env_file:
-      - .env
+      - /opt/config_docker/traefik/volume_env/shopdropdown.env
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     volumes:
+      - /opt/config_docker/traefik/volume_env/shopdropdown.env:/var/www/app/.env:ro
       - shopdropdown_storage:/var/www/app/storage/app
     networks:
-      - shopdropdown_net
+      - traefik_net
     depends_on:
       web:
         condition: service_started
@@ -48,8 +52,6 @@ volumes:
   shopdropdown_logs:
 
 networks:
-  shopdropdown_net:
-    driver: bridge
   traefik_net:
     external: true
     name: web

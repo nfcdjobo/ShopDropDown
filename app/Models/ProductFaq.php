@@ -12,6 +12,30 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * Question fréquente curatée par l'administrateur, attachée à un produit
  * 'simple' ou 'package'. Limite : Product::MAX_FAQS (3) par produit,
  * appliquée côté Form Request.
+ *
+ * @property string $id
+ * @property string $product_id
+ * @property string $question
+ * @property string $answer
+ * @property int $sort_order
+ * @property bool $is_active
+ * @property \Illuminate\Support\Carbon|null $created_at
+ * @property \Illuminate\Support\Carbon|null $updated_at
+ * @property-read \App\Models\Product|null $product
+ * @method static Builder<static>|ProductFaq active()
+ * @method static Builder<static>|ProductFaq newModelQuery()
+ * @method static Builder<static>|ProductFaq newQuery()
+ * @method static Builder<static>|ProductFaq ordered()
+ * @method static Builder<static>|ProductFaq query()
+ * @method static Builder<static>|ProductFaq whereAnswer($value)
+ * @method static Builder<static>|ProductFaq whereCreatedAt($value)
+ * @method static Builder<static>|ProductFaq whereId($value)
+ * @method static Builder<static>|ProductFaq whereIsActive($value)
+ * @method static Builder<static>|ProductFaq whereProductId($value)
+ * @method static Builder<static>|ProductFaq whereQuestion($value)
+ * @method static Builder<static>|ProductFaq whereSortOrder($value)
+ * @method static Builder<static>|ProductFaq whereUpdatedAt($value)
+ * @mixin \Eloquent
  */
 class ProductFaq extends Model
 {

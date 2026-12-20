@@ -1,4 +1,5 @@
 <?php
+// 2026_04_19_214714_fix_jobs_uuid_default.php
 
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Support\Facades\DB;

@@ -1,4 +1,6 @@
 <?php
+// 2026_04_19_100010_create_order_status_histories_table.php
+
 
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
@@ -14,9 +16,7 @@ return new class extends Migration
         // qui a fait quoi côté admin.
         Schema::create('order_status_histories', function (Blueprint $table) {
             $table->uuid('id')->primary();
-            // $table->foreignId('order_id')
-            //     ->constrained()
-            //     ->cascadeOnDelete();
+
             $table->foreignUuid('order_id')->constrained('orders')->cascadeOnDelete();
 
             $table->string('from_status')->nullable(); // null à la création
@@ -24,10 +24,6 @@ return new class extends Migration
             $table->text('note')->nullable();
 
             // Qui a effectué le changement (admin, système via webhook paiement...)
-            // $table->foreignId('changed_by')
-            //     ->nullable()
-            //     ->constrained('users')
-            //     ->nullOnDelete();
             $table->foreignUuid('changed_by')->nullable()->constrained('users')->nullOnDelete();
 
             $table->timestamps();

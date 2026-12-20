@@ -154,7 +154,7 @@
                             </template>
                             <template x-if="!logoPreview">
                                 @if($banniere->logo)
-                                    <img src="{{ asset('storage/' . $banniere->logo) }}" class="w-full h-full object-cover" alt="Logo actuel">
+                                    <img src="{{ Storage::url($banniere->logo ?? 'images/icons/icon-192.png') }}" class="w-full h-full object-cover" alt="Logo actuel">
                                 @else
                                     <i class="fa-regular fa-image text-2xl text-ink-muted/50"></i>
                                 @endif
@@ -322,25 +322,42 @@
                            {{ old('appliquer_frais_livraison_defaut', $banniere->appliquer_frais_livraison_defaut) ? 'checked' : '' }}>
                     <div>
                         <p class="text-sm font-semibold">Appliquer les frais par défaut</p>
-                        <p class="text-xs text-ink-muted mt-0.5">Lorsque cette option est activée, le montant ci-dessous est ajouté automatiquement à toutes les commandes.</p>
+                        <p class="text-xs text-ink-muted mt-0.5">Lorsque cette option est activée, ces frais s'appliquent à tous les produits réglés sur « Frais par défaut ». Un produit peut avoir ses propres frais ou aucun frais (fiche produit).</p>
                     </div>
                 </label>
 
-                {{-- Montant --}}
-                <div>
-                    <label for="frais_livraison_defaut" class="block text-xs uppercase tracking-widest text-ink-muted font-semibold mb-1.5">
-                        Frais de livraison par défaut
-                    </label>
-                    <div class="relative">
-                        <input type="number" id="frais_livraison_defaut" name="frais_livraison_defaut"
-                               value="{{ old('frais_livraison_defaut', $banniere->frais_livraison_defaut) }}"
-                               min="0" step="100"
-                               class="w-full h-11 pl-4 pr-16 rounded-xl bg-ivory-100 ring-1 ring-ink/5 focus:ring-2 focus:ring-terracotta-500 focus:bg-white outline-none transition @error('frais_livraison_defaut') ring-red-300 @enderror">
-                        <span class="absolute right-4 top-1/2 -translate-y-1/2 text-xs uppercase tracking-widest text-ink-muted font-bold">FCFA</span>
+                {{-- Montants par zone --}}
+                <div class="grid sm:grid-cols-2 gap-4">
+                    <div>
+                        <label for="frais_livraison_defaut" class="block text-xs uppercase tracking-widest text-ink-muted font-semibold mb-1.5">
+                            Livraison dans Abidjan
+                        </label>
+                        <div class="relative">
+                            <input type="number" id="frais_livraison_defaut" name="frais_livraison_defaut"
+                                   value="{{ old('frais_livraison_defaut', $banniere->frais_livraison_defaut) }}"
+                                   min="0" step="100"
+                                   class="w-full h-11 pl-4 pr-16 rounded-xl bg-ivory-100 ring-1 ring-ink/5 focus:ring-2 focus:ring-terracotta-500 focus:bg-white outline-none transition @error('frais_livraison_defaut') ring-red-300 @enderror">
+                            <span class="absolute right-4 top-1/2 -translate-y-1/2 text-xs uppercase tracking-widest text-ink-muted font-bold">FCFA</span>
+                        </div>
+                        @error('frais_livraison_defaut')
+                            <p class="mt-1.5 text-xs text-red-600 flex items-center gap-1"><i class="fa-solid fa-circle-exclamation"></i>{{ $message }}</p>
+                        @enderror
                     </div>
-                    @error('frais_livraison_defaut')
-                        <p class="mt-1.5 text-xs text-red-600 flex items-center gap-1"><i class="fa-solid fa-circle-exclamation"></i>{{ $message }}</p>
-                    @enderror
+                    <div>
+                        <label for="frais_expedition_defaut" class="block text-xs uppercase tracking-widest text-ink-muted font-semibold mb-1.5">
+                            Expédition hors d'Abidjan
+                        </label>
+                        <div class="relative">
+                            <input type="number" id="frais_expedition_defaut" name="frais_expedition_defaut"
+                                   value="{{ old('frais_expedition_defaut', $banniere->frais_expedition_defaut ?? 2000) }}"
+                                   min="0" step="100"
+                                   class="w-full h-11 pl-4 pr-16 rounded-xl bg-ivory-100 ring-1 ring-ink/5 focus:ring-2 focus:ring-terracotta-500 focus:bg-white outline-none transition @error('frais_expedition_defaut') ring-red-300 @enderror">
+                            <span class="absolute right-4 top-1/2 -translate-y-1/2 text-xs uppercase tracking-widest text-ink-muted font-bold">FCFA</span>
+                        </div>
+                        @error('frais_expedition_defaut')
+                            <p class="mt-1.5 text-xs text-red-600 flex items-center gap-1"><i class="fa-solid fa-circle-exclamation"></i>{{ $message }}</p>
+                        @enderror
+                    </div>
                 </div>
             </div>
         </section>
@@ -456,7 +473,7 @@
             <div class="p-5 flex flex-col items-center text-center">
                 <div class="w-20 h-20 rounded-2xl bg-ivory-100 ring-1 ring-ink/5 overflow-hidden flex items-center justify-center">
                     @if($banniere->logo)
-                        <img src="{{ asset('storage/' . $banniere->logo) }}" class="w-full h-full object-cover" alt="">
+                        <img src="{{Storage::url($banniere?->logo ?? 'images/icons/icon-192.png') }}" class="w-full h-full object-cover" alt="">
                     @else
                         <i class="fa-regular fa-image text-2xl text-ink-muted/50"></i>
                     @endif

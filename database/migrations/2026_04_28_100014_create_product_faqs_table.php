@@ -1,4 +1,5 @@
 <?php
+// 2026_04_28_100014_create_product_faqs_table.php
 
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;

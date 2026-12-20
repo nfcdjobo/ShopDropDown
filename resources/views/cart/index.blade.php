@@ -22,11 +22,11 @@
 
         {{-- ── TITRE ────────────────────────────────────────────────── --}}
         <div class="mb-8 lg:mb-12">
-            <p class="text-xs uppercase tracking-widest text-terracotta-500 font-bold flex items-center gap-2">
+            <p class="eyebrow text-terracotta-600">
                 <i class="fa-solid fa-bag-shopping"></i>
                 Votre sélection
             </p>
-            <h1 class="mt-2 font-display text-4xl lg:text-5xl font-semibold tracking-tight">
+            <h1 class="mt-2 font-display text-4xl lg:text-5xl font-bold tracking-tight">
                 Mon panier
                 <span x-show="!isEmpty" class="text-ink-muted font-normal text-2xl lg:text-3xl">
                     (<span x-text="itemCount"></span>)
@@ -43,7 +43,7 @@
             <p class="mt-3 text-ink-muted max-w-md mx-auto">Vous n'avez pas encore ajouté de produit. Découvrez notre
                 sélection !</p>
             <a href="{{ route('home') }}"
-                class="mt-8 inline-flex items-center gap-2 px-7 h-14 rounded-full bg-ink text-ivory-50 font-semibold text-sm hover:bg-terracotta-500 transition-colors">
+                class="mt-8 inline-flex items-center gap-2 px-7 h-14 rounded-full btn-primary text-sm">
                 <i class="fa-solid fa-arrow-left"></i>
                 Continuer mes achats
             </a>
@@ -109,12 +109,19 @@
                                         {{ $item->product?->name ?? 'Produit supprimé' }}
                                     </a>
 
-                                    {{-- Options (couleur, taille…) --}}
-                                    @if (!empty($item->options))
-                                        <p class="mt-1 text-xs text-ink-muted">
-                                            {{ collect($item->options)->map(fn($v, $k) => "$k : $v")->implode(' · ') }}
+                                    {{-- Taille / pointure / couleur choisies --}}
+                                    @foreach ($item->variant_labels as $variantLabel)
+                                        <p class="mt-1 text-xs font-semibold text-terracotta-500">
+                                            {{ $item->product?->isPackage() ? $variantLabel : \Illuminate\Support\Str::ucfirst(\Illuminate\Support\Str::after($variantLabel, ' : ')) }}
                                         </p>
-                                    @endif
+                                    @endforeach
+
+
+
+
+
+
+
 
                                     {{-- Stock warning --}}
                                     @if ($item->product?->is_low_stock)

@@ -61,6 +61,12 @@
     $checkoutUrl   = route('checkout.index');
     $csrfToken     = csrf_token();
 
+    // Tailles / pointures / couleurs à choisir : le produit lui-même, ou chaque sous-produit d'un package
+    $variantHolders = $product->variantHolders()
+        ->map(fn ($h) => ['id' => $h->id, 'name' => $h->name, 'type' => $h->choiceLabel()]) // « une taille et une couleur »
+        ->values()
+        ->all();
+
     // ─── WhatsApp ────────────────────────────────────────────────────
     // Source : bannière unique partagée par BanniereServiceProvider.
     // Stratégie : on privilégie numero_whatsapp pour pouvoir injecter
@@ -90,6 +96,7 @@
         checkoutUrl: @js($checkoutUrl),
         csrf: @js($csrfToken),
         productId: @js($product->id),
+        variantHolders: @js($variantHolders),
         productName: @js($product->name),
         productPrice: {{ (float) $product->price }},
         productCategory: @js($product->category?->name),
@@ -100,28 +107,35 @@
      class="pb-28 lg:pb-32">
 
     {{-- =============================================================
+         BANDEAU ORANGE — fil d'Ariane + titre
+         ============================================================= --}}
+    <div class="relative bg-brand overflow-hidden">
+        <div class="absolute inset-0 bg-circuit opacity-90 pointer-events-none" aria-hidden="true"></div>
+                <div class="hidden lg:block absolute -right-16 -top-10 w-72 h-72 rounded-[30%] bg-white/10 rotate-12 pointer-events-none" aria-hidden="true"></div>
+
+    {{-- =============================================================
          BREADCRUMB
          ============================================================= --}}
-    <nav class="max-w-7xl mx-auto px-5 lg:px-10 pt-6 lg:pt-8 text-xs text-ink-muted flex items-center gap-2 flex-wrap">
-        <a href="{{ route('home') }}" class="hover:text-terracotta-500 transition-colors">Accueil</a>
+    <nav class="relative max-w-7xl mx-auto px-5 lg:px-10 pt-6 lg:pt-8 text-xs text-white/70 flex items-center gap-2 flex-wrap">
+        <a href="{{ route('home') }}" class="hover:text-white transition-colors"><i class="fa-solid fa-house text-[10px] mr-1"></i>Accueil</a>
         <i class="fa-solid fa-chevron-right text-[8px] opacity-50"></i>
         @if($product->category)
-            <a href="{{ route('home') }}#featured" class="hover:text-terracotta-500 transition-colors">{{ $product->category->name }}</a>
+            <a href="{{ route('home') }}#featured" class="hover:text-white transition-colors">{{ $product->category->name }}</a>
             <i class="fa-solid fa-chevron-right text-[8px] opacity-50"></i>
         @endif
-        <span class="text-ink truncate">{{ $product->name }}</span>
+        <span class="text-white/90 truncate">{{ $product->name }}</span>
     </nav>
 
 
     {{-- =============================================================
          HEADER PRODUIT — pleine largeur, titre en premier
          ============================================================= --}}
-    <header class="max-w-7xl mx-auto px-5 lg:px-10 pt-6 lg:pt-10">
+    <header class="relative max-w-7xl mx-auto px-5 lg:px-10 pt-6 lg:pt-10 pb-10 lg:pb-14">
             @if($product->category)
-                <p class="text-[11px] uppercase tracking-widest text-terracotta-500 font-bold">{{ $product->category->name }}</p>
+                <p class="eyebrow text-white/85">{{ $product->category->name }}</p>
             @endif
 
-            <h1 class="mt-2 font-display font-semibold text-4xl sm:text-5xl lg:text-7xl leading-[1.02] tracking-tight">
+            <h1 class="mt-3 font-display font-extrabold text-4xl sm:text-5xl lg:text-7xl leading-[1.02] tracking-tight text-white max-w-5xl">
             {{ $product->name }}
             </h1>
 
@@ -130,18 +144,18 @@
                 @if($product->has_rating)
                     @php [$full, $half, $empty] = $product->stars_breakdown; @endphp
                     <div class="flex items-center gap-2">
-                        <div class="flex items-center gap-0.5 text-amber-500">
+                        <div class="flex items-center gap-0.5 text-yellow-300">
                             @for($i = 0; $i < $full; $i++)<i class="fa-solid fa-star text-sm"></i>@endfor
                             @if($half)<i class="fa-solid fa-star-half-stroke text-sm"></i>@endif
-                            @for($i = 0; $i < $empty; $i++)<i class="fa-solid fa-star text-sm text-ink-muted/20"></i>@endfor
+                            @for($i = 0; $i < $empty; $i++)<i class="fa-solid fa-star text-sm text-white/30"></i>@endfor
                         </div>
-                        <span class="text-sm font-semibold">{{ $product->formatted_rating }}</span>
-                        <span class="text-sm text-ink-muted">({{ $product->rating_count }} avis)</span>
+                        <span class="text-sm font-semibold text-white">{{ $product->formatted_rating }}</span>
+                        <span class="text-sm text-white/75">({{ $product->rating_count }} avis)</span>
                     </div>
                 @endif
 
                 @if($product->isPackage())
-                    <span class="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-violet-700 bg-violet-50 px-2.5 py-1 rounded-full">
+                    <span class="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-white bg-white/15 ring-1 ring-white/30 px-2.5 py-1 rounded-full">
                         <i class="fa-solid fa-boxes-stacked text-[10px]"></i>
                         Pack complet
                     </span>
@@ -149,21 +163,26 @@
             </div>
 
             @if($product->short_description)
-                <p class="mt-5 text-base lg:text-lg text-ink-muted leading-relaxed max-w-2xl">{{ $product->short_description }}</p>
+                <p class="mt-5 text-base lg:text-lg text-white/85 leading-relaxed max-w-2xl">{{ $product->short_description }}</p>
             @endif
         {{-- </div> --}}
     </header>
+
+        <svg class="relative block w-full h-6 lg:h-10 text-ivory-50" viewBox="0 0 1440 60" preserveAspectRatio="none" aria-hidden="true">
+            <path fill="currentColor" d="M0 60V30C240 0 480 0 720 22s480 38 720 8v30z"/>
+        </svg>
+    </div>
 
 
     {{-- =============================================================
          HERO PRODUIT — galerie | infos
          ============================================================= --}}
-    <section class="max-w-7xl mx-auto px-5 lg:px-10 pt-6 lg:pt-10 grid lg:grid-cols-12 gap-8 lg:gap-12">
+    <section class="max-w-7xl mx-auto px-5 lg:px-10 pt-2 lg:pt-6 grid lg:grid-cols-12 gap-8 lg:gap-12">
 
         {{-- ─── Galerie ───────────────────────────────────────────── --}}
         <div class="lg:col-span-7" x-data="{ active: 0, images: @js($allImages->values()->all()) }">
             {{-- Image principale --}}
-            <div class="relative aspect-[4/5] sm:aspect-[1/1] rounded-3xl overflow-hidden bg-sand-100 shadow-soft">
+            <div class="relative aspect-[4/5] sm:aspect-[1/1] rounded-[2rem] overflow-hidden bg-sand-100 shadow-lift ring-1 ring-ink/5">
                 <template x-for="(img, i) in images" :key="i">
                     <img :src="img.url" :alt="img.alt"
                          x-show="active === i"
@@ -239,11 +258,11 @@
         <div class="lg:col-span-5 flex flex-col">
 
             {{-- Prix --}}
-            <div class="mt-6 flex items-baseline gap-3">
-                <p class="font-display text-4xl lg:text-5xl font-semibold">{{ $product->formatted_price }}</p>
+            <div class="mt-6 flex flex-wrap items-baseline gap-x-3 gap-y-1">
+                <p class="font-display text-4xl lg:text-5xl font-extrabold text-ink whitespace-nowrap">{{ $product->formatted_price }}</p>
                 @if($product->on_sale)
-                    <p class="text-lg text-ink-muted line-through">{{ number_format($product->compare_price, 0, ',', ' ') }} FCFA</p>
-                    <span class="text-xs font-bold text-terracotta-500 uppercase tracking-wider">
+                    <p class="text-lg text-ink-muted line-through whitespace-nowrap">{{ number_format($product->compare_price, 0, ',', ' ') }} FCFA</p>
+                    <span class="text-xs font-bold text-white bg-terracotta-600 rounded-full px-2.5 py-1 uppercase tracking-wider whitespace-nowrap">
                         Économisez {{ number_format($product->compare_price - $product->price, 0, ',', ' ') }} F
                     </span>
                 @endif
@@ -257,7 +276,7 @@
             @endif
 
             {{-- ─── Délai temps réel ──────────────────────────────── --}}
-            {{-- @if($product->has_availability)
+            @if($product->has_availability)
                 <div class="mt-6 p-5 rounded-2xl bg-gradient-to-br from-emerald-50 to-emerald-50/50 ring-1 ring-emerald-200">
                     <div class="flex items-start gap-3">
                         <span class="w-10 h-10 rounded-xl bg-white text-emerald-600 flex items-center justify-center flex-shrink-0">
@@ -282,10 +301,10 @@
                         </div>
                     </div>
                 </div>
-            @endif --}}
+            @endif
 
             {{-- ─── Bloc 1 : Délai de livraison (statique) ────────── --}}
-            @if($product->has_availability)
+            {{-- @if($product->has_availability)
                 <div class="mt-6 p-5 rounded-2xl bg-gradient-to-br from-emerald-50 to-emerald-50/50 ring-1 ring-emerald-200">
                     <div class="flex items-center gap-3">
                         <span class="w-10 h-10 rounded-xl bg-white text-emerald-600 flex items-center justify-center flex-shrink-0">
@@ -301,7 +320,7 @@
                         </div>
                     </div>
                 </div>
-            @endif
+            @endif --}}
 
             {{-- ─── Bloc 2 : Offre limitée (compteur dynamique) ───── --}}
             @if($product->has_offer)
@@ -334,6 +353,9 @@
                 </div>
             @endif
 
+            {{-- ─── Taille / pointure ─────────────────────────────── --}}
+            @include('landing.partials.variant-picker', ['product' => $product])
+
             {{-- ─── Boutons d'action ──────────────────────────────── --}}
             <div class="mt-6 flex flex-col gap-3" x-data="{ qty: 1 }">
                 {{-- Quantité --}}
@@ -356,7 +378,7 @@
                 <button type="button"
                         @click="buyNow(qty)"
                         :disabled="busy"
-                        class="h-14 rounded-full bg-terracotta-500 hover:bg-terracotta-700 disabled:bg-ink-muted/50 text-white font-semibold text-base inline-flex items-center justify-center gap-2 shadow-lift transition-colors">
+                        class="btn-primary h-14 rounded-full disabled:opacity-60 disabled:pointer-events-none text-base gap-2">
                     <i class="fa-solid fa-bolt" x-show="!busy"></i>
                     <i class="fa-solid fa-spinner fa-spin" x-show="busy" x-cloak></i>
                     <span>Commander maintenant</span>
@@ -367,7 +389,7 @@
                     <button type="button"
                             @click="addToCart(qty)"
                             :disabled="busy"
-                            class="h-12 rounded-full bg-ink hover:bg-ink/90 text-ivory-50 font-semibold text-sm inline-flex items-center justify-center gap-2 transition-colors">
+                            class="btn-night h-12 rounded-full text-sm gap-2">
                         <i class="fa-solid fa-cart-plus text-sm"></i>
                         Au panier
                     </button>
@@ -552,7 +574,7 @@
                         <h2 class="font-display font-semibold text-3xl lg:text-4xl leading-tight tracking-tight not-prose mb-6">
                             Le produit en <span class="italic">détail</span>
                         </h2>
-                        <div class="text-ink-muted leading-relaxed whitespace-pre-line">{{ $product->description }}</div>
+                        <div class="rich-text text-ink-muted leading-relaxed">{!! $product->description_html !!}</div>
                     </div>
                 @endif
 
@@ -767,7 +789,7 @@
          x-transition:leave="transition ease-in duration-200"
          x-transition:leave-start="translate-y-0 opacity-100"
          x-transition:leave-end="translate-y-full opacity-0"
-         class="fixed bottom-0 inset-x-0 z-40 bg-white/95 backdrop-blur-lg border-t border-ink/10 shadow-[0_-8px_24px_-12px_rgba(0,0,0,0.15)]">
+         class="fixed bottom-0 inset-x-0 z-40 bg-night-900/95 text-white backdrop-blur-lg border-t border-gold-400/25 shadow-[0_-12px_30px_-12px_rgba(0,0,0,0.6)]">
         <div class="max-w-7xl mx-auto px-4 lg:px-10 py-3 flex items-center gap-3">
             {{-- Miniature + nom (caché sur mobile pour économiser l'espace) --}}
             <div class="hidden sm:flex items-center gap-3 flex-shrink-0 min-w-0">
@@ -778,15 +800,15 @@
                 @endif
                 <div class="min-w-0 hidden lg:block">
                     <p class="font-semibold text-sm truncate max-w-[14rem]">{{ $product->name }}</p>
-                    <p class="text-xs text-ink-muted">{{ $product->formatted_price }}</p>
+                    <p class="text-xs text-gold-300 font-semibold">{{ $product->formatted_price }}</p>
                 </div>
             </div>
 
             {{-- Prix mobile (visible quand miniature/nom cachés) --}}
             <div class="sm:hidden">
-                <p class="font-display text-lg font-semibold leading-none">{{ $product->formatted_price }}</p>
+                <p class="font-display text-lg font-bold leading-none text-gold-300">{{ $product->formatted_price }}</p>
                 @if($product->on_sale)
-                    <p class="text-[11px] text-ink-muted line-through">{{ number_format($product->compare_price, 0, ',', ' ') }} F</p>
+                    <p class="text-[11px] text-white/50 line-through">{{ number_format($product->compare_price, 0, ',', ' ') }} F</p>
                 @endif
             </div>
 
@@ -805,7 +827,7 @@
             <button type="button"
                     @click="buyNow(1)"
                     :disabled="busy"
-                    class="flex-1 sm:flex-none h-12 px-5 sm:px-7 rounded-full bg-terracotta-500 hover:bg-terracotta-700 disabled:bg-ink-muted/50 text-white font-semibold text-sm inline-flex items-center justify-center gap-2 shadow-soft transition-colors">
+                    class="btn-primary flex-1 sm:flex-none h-12 px-5 sm:px-7 rounded-full disabled:opacity-60 text-sm gap-2">
                 <i class="fa-solid fa-bolt text-sm" x-show="!busy"></i>
                 <i class="fa-solid fa-spinner fa-spin text-sm" x-show="busy" x-cloak></i>
                 <span>Commander</span>
@@ -922,6 +944,13 @@
             // ─── État d'envoi ──────────────────────────────────────
             busy: false,
 
+            // ─── Taille / couleur choisies : { id du produit : id de la variante (combinaison) } ───
+            choices: {},
+
+            choose(holderId, variantId) {
+                this.choices = { ...this.choices, [holderId]: variantId };
+            },
+
             init() {
                 // Compte à rebours
                 if (config.deliveryAt) {
@@ -953,6 +982,13 @@
 
             // ─── Helper interne : POST vers cart.store + maj DOM ───
             async _postToCart(qty) {
+                // Un choix manque : on remonte au sélecteur au lieu d'envoyer une requête vouée à l'échec
+                const missing = (config.variantHolders || []).find(h => !this.choices[h.id]);
+                if (missing) {
+                    document.getElementById('variant-picker')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                    throw new Error(`Choisissez ${missing.type}` + (config.variantHolders.length > 1 ? ` pour « ${missing.name} »` : '') + '.');
+                }
+
                 const res = await fetch(config.cartStoreUrl, {
                     method: 'POST',
                     headers: {
@@ -964,6 +1000,7 @@
                     body: JSON.stringify({
                         product_id: config.productId,
                         quantity: qty,
+                        variants: this.choices,
                     }),
                 });
                 const data = await res.json();

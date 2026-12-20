@@ -1,4 +1,5 @@
 <?php
+// 2026_04_29_100002_create_product_proofs_table.php
 
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
@@ -11,12 +12,12 @@ return new class extends Migration
         Schema::create('product_proofs', function (Blueprint $table) {
             $table->uuid('id')->primary();
 
-            $table->foreignUuid('product_id')
-                ->constrained('products')
-                ->cascadeOnDelete();
+            $table->foreignUuid('product_id')->constrained('products')->cascadeOnDelete();
 
             // Chemin du fichier sur le disque 'public'
             $table->string('path');
+
+            $table->string('disk', 30)->default('public')->after('path');
 
             // Légende affichée sous la preuve (témoignage court, contexte, résultat)
             $table->string('caption')->nullable();

@@ -1,4 +1,5 @@
 <?php
+// 2026_04_19_100009_create_order_items_table.php
 
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
@@ -23,6 +24,13 @@ return new class extends Migration
             $table->unsignedInteger('quantity');
             $table->decimal('unit_price', 12, 2);
             $table->decimal('total', 12, 2); // quantity * unit_price
+
+            $table->uuid('product_id')->nullable()->after('order_id');
+
+            $table->foreign('product_id')
+                ->references('id')
+                ->on('products')
+                ->nullOnDelete();
 
             $table->timestamps();
             $table->softDeletes();

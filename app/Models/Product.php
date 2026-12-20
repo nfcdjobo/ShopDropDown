@@ -11,6 +11,9 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 
@@ -75,7 +78,14 @@ class Product extends Model
         'orders_count',
         'rating_value',
         'rating_count',
-        'offer_duration_hours'
+        'offer_duration_hours',
+        'variant_type',
+        'has_colors',
+        'allow_partial_payment',
+        'partial_payment_percent',
+        'shipping_mode',
+        'shipping_fee_abidjan',
+        'shipping_fee_outside_abidjan',
     ];
 
     protected function casts(): array
@@ -87,6 +97,7 @@ class Product extends Model
             'stock'                 => 'integer',
             'low_stock_threshold'   => 'integer',
             'track_stock'           => 'boolean',
+            'has_colors'            => 'boolean',
             'is_active'             => 'boolean',
             'is_featured'           => 'boolean',
             'attributes'            => 'array',
@@ -98,6 +109,11 @@ class Product extends Model
             'availability_min_days' => 'integer',
             'availability_max_days' => 'integer',
              'offer_duration_hours' => 'integer',
+            'allow_partial_payment'        => 'boolean',
+            'partial_payment_percent'      => 'integer',
+            'shipping_mode'                => \App\Enums\ShippingMode::class,
+            'shipping_fee_abidjan'         => 'integer',
+            'shipping_fee_outside_abidjan' => 'integer',
         ];
     }
 
@@ -118,6 +134,14 @@ class Product extends Model
             }
             if (empty($product->sku)) {
                 $product->sku = static::generateSku();
+            }
+        });
+
+        // Taille ou couleur activée / retirée : certaines variantes deviennent (in)complètes,
+        // le stock total est recalculé
+        static::updated(function (Product $product) {
+            if ($product->wasChanged(['variant_type', 'has_colors'])) {
+                $product->variants()->first()?->syncProductStock();
             }
         });
     }
@@ -159,6 +183,12 @@ class Product extends Model
     public function images(): HasMany
     {
         return $this->hasMany(ProductImage::class)->orderBy('sort_order');
+    }
+
+    /** Tailles ou pointures proposées */
+    public function variants(): HasMany
+    {
+        return $this->hasMany(ProductVariant::class)->orderBy('sort_order');
     }
 
     /** Preuves visuelles (captures d'écran de résultats / témoignages) */
@@ -255,9 +285,9 @@ class Product extends Model
     {
         $like = '%' . str_replace(['%', '_'], ['\\%', '\\_'], $term) . '%';
         return $query->where(function (Builder $q) use ($like) {
-            $q->where('name', 'like', $like)
-              ->orWhere('sku', 'like', $like)
-              ->orWhere('short_description', 'like', $like);
+            $q->where('name', 'ilike', $like)
+              ->orWhere('sku', 'ilike', $like)
+              ->orWhere('short_description', 'ilike', $like);
         });
     }
 
@@ -473,6 +503,12 @@ class Product extends Model
         return "Livraison sous {$days} jours";
     }
 
+    /** Description complète prête à afficher (HTML filtré, ou ancien texte brut mis en paragraphes). */
+    public function getDescriptionHtmlAttribute(): \Illuminate\Support\HtmlString
+    {
+        return \App\Support\RichText::render($this->description);
+    }
+
     public function getHasAvailabilityAttribute(): bool
     {
         return $this->availability_text !== null;
@@ -484,29 +520,171 @@ class Product extends Model
     |--------------------------------------------------------------------------
     */
 
-    public function canBeOrdered(int $quantity = 1): bool
+    /** Le client doit choisir une taille / pointure, une couleur, ou les deux. */
+    public function hasVariants(): bool
+    {
+        return $this->variant_type !== null || (bool) $this->has_colors;
+    }
+
+    /** Ce que le client doit choisir : « une taille », « une couleur », « une pointure et une couleur ». */
+    public function choiceLabel(): string
+    {
+        return implode(' et ', array_filter([
+            $this->variant_type ? "une {$this->variant_type}" : null,
+            $this->has_colors ? 'une couleur' : null,
+        ])) ?: 'une option';
+    }
+
+    /** Titre des listes : « tailles », « pointures », « couleurs », « tailles et couleurs ». */
+    public function variantsLabel(): string
+    {
+        return implode(' et ', array_filter([
+            $this->variant_type ? "{$this->variant_type}s" : null,
+            $this->has_colors ? 'couleurs' : null,
+        ])) ?: 'variantes';
+    }
+
+    /**
+     * Limite une requête sur les variantes aux combinaisons complètes : taille renseignée
+     * si le produit en demande une, couleur renseignée si le produit en demande une.
+     *
+     * @template T of \Illuminate\Database\Eloquent\Builder|\Illuminate\Database\Eloquent\Relations\HasMany
+     * @param  T  $query
+     * @return T
+     */
+    public function constrainToComplete($query)
+    {
+        return $query
+            ->when($this->variant_type !== null, fn ($q) => $q->whereNotNull('value')->where('value', '!=', ''))
+            ->when((bool) $this->has_colors, fn ($q) => $q->whereNotNull('color')->where('color', '!=', ''));
+    }
+
+    /** Variantes proposées au client (relation déjà chargée) : actives et complètes. */
+    public function selectableVariants(): Collection
+    {
+        return $this->variants
+            ->filter(fn (ProductVariant $v) => $v->is_active && $v->isCompleteFor($this))
+            ->values();
+    }
+
+    /** Produits pour lesquels le client doit choisir une taille ou une pointure. */
+    public function variantHolders(): Collection
+    {
+        if ($this->isPackage()) {
+            return $this->items->filter(fn (Product $item) => $item->hasVariants())->values();
+        }
+
+        return collect($this->hasVariants() ? [$this] : []);
+    }
+
+    /**
+     * Valide les choix du client.
+     *
+     * @param  array<string,string>  $choices  [product_id => variant_id]
+     * @return Collection<string,ProductVariant> indexée par product_id
+     *
+     * @throws ValidationException si un choix manque ou ne correspond pas au produit
+     */
+    public function resolveSelection(array $choices): Collection
+    {
+        return $this->variantHolders()->mapWithKeys(function (Product $holder) use ($choices) {
+            $id = $choices[$holder->id] ?? null;
+            $variant = $id && is_string($id)
+                ? $holder->constrainToComplete($holder->variants()->where('is_active', true))->find($id)
+                : null;
+
+            if (!$variant) {
+                throw ValidationException::withMessages([
+                    'variants' => "Choisissez {$holder->choiceLabel()} pour « {$holder->name} ».",
+                ]);
+            }
+
+            return [$holder->id => $variant];
+        });
+    }
+
+    public function canBeOrdered(int $quantity = 1, array $choices = []): bool
     {
         if ($this->isItem() || !$this->is_active) {
             return false;
         }
+
+        try {
+            $variants = $this->resolveSelection($choices);
+        } catch (ValidationException) {
+            return false;
+        }
+
         if (!$this->track_stock) {
             return true;
         }
-        return $this->stock >= $quantity;
+
+        if ($variants->contains(fn (ProductVariant $v) => $v->stock < $quantity)) {
+            return false;
+        }
+
+        // Produit simple à variantes : le stock de la variante fait foi
+        return ($this->isSimple() && $this->hasVariants()) || $this->stock >= $quantity;
     }
 
-    public function decrementStock(int $quantity): void
+    /**
+     * Retire le stock de façon atomique. Tout est annulé si une ligne manque de stock.
+     *
+     * @throws ValidationException
+     */
+    public function decrementStock(int $quantity, array $choices = []): void
     {
-        if (!$this->isItem() && $this->track_stock) {
-            $this->decrement('stock', $quantity);
+        if ($this->isItem()) {
+            return;
         }
+
+        DB::transaction(function () use ($quantity, $choices) {
+            $variants = $this->resolveSelection($choices);
+
+            if (!$this->track_stock) {
+                return;
+            }
+
+            $fail = fn () => throw ValidationException::withMessages([
+                'stock' => "Stock insuffisant pour « {$this->name} ».",
+            ]);
+
+            foreach ($variants as $variant) {
+                ProductVariant::whereKey($variant->id)
+                    ->where('stock', '>=', $quantity)
+                    ->decrement('stock', $quantity) || $fail();
+
+                $variant->syncProductStock();
+            }
+
+            // Produit simple à variantes : products.stock vient d'être recalculé
+            if (!($this->isSimple() && $this->hasVariants())) {
+                static::whereKey($this->id)
+                    ->where('stock', '>=', $quantity)
+                    ->decrement('stock', $quantity) || $fail();
+            }
+        });
     }
 
-    public function incrementStock(int $quantity): void
+    /** Remise en stock (annulation). Ne valide rien : la variante a pu être désactivée. */
+    public function incrementStock(int $quantity, array $choices = []): void
     {
-        if (!$this->isItem() && $this->track_stock) {
-            $this->increment('stock', $quantity);
+        if ($this->isItem() || !$this->track_stock) {
+            return;
         }
+
+        DB::transaction(function () use ($quantity, $choices) {
+            $variants = ProductVariant::withTrashed()->whereIn('id', array_values($choices))->get();
+
+            foreach ($variants as $variant) {
+                ProductVariant::withTrashed()->whereKey($variant->id)->increment('stock', $quantity);
+                $variant->syncProductStock();
+            }
+
+            if (!($this->isSimple() && $this->hasVariants())) {
+                $this->increment('stock', $quantity);
+            }
+        });
     }
 
     public function incrementViews(): void
@@ -535,5 +713,40 @@ class Product extends Model
     public function getIsSoldOutAttribute(): bool
     {
         return $this->track_stock && ! ($this->stock > 0);
+    }
+
+    /*
+    |--------------------------------------------------------------------------
+    | Paiement en deux fois (acompte)
+    |--------------------------------------------------------------------------
+    */
+
+    /**
+     * Nettoie les champs « acompte » et « frais de livraison » d'un formulaire admin :
+     * pas de pourcentage sans paiement en deux fois, pas de montants hors mode « custom ».
+     */
+    public static function normalizePaymentShipping(array $data): array
+    {
+        if (array_key_exists('allow_partial_payment', $data) && !$data['allow_partial_payment']) {
+            $data['partial_payment_percent'] = null;
+        }
+
+        if (array_key_exists('shipping_mode', $data) && $data['shipping_mode'] !== \App\Enums\ShippingMode::Custom->value) {
+            $data['shipping_fee_abidjan']         = null;
+            $data['shipping_fee_outside_abidjan'] = null;
+        }
+
+        return $data;
+    }
+
+    /**
+     * Pourcentage à payer en ligne pour ce produit : null si le paiement
+     * en deux fois n'est pas proposé (le produit est alors payé à 100 %).
+     */
+    public function depositPercent(): ?int
+    {
+        $percent = (int) $this->partial_payment_percent;
+
+        return $this->allow_partial_payment && $percent >= 1 && $percent <= 99 ? $percent : null;
     }
 }

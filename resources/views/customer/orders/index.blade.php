@@ -1,6 +1,6 @@
 @extends('layouts.app')
 
-@section('title', 'Mes commandes — Shop DropDown')
+@section('title', 'Mes commandes — ' . ($banniere?->appelation ?? 'Shop DropDown'))
 
 @php
 function statusBadge(\App\Enums\OrderStatus $status): string {
@@ -27,8 +27,8 @@ function statusBadge(\App\Enums\OrderStatus $status): string {
             <i class="fa-solid fa-arrow-left text-sm text-ink-muted"></i>
         </a>
         <div>
-            <p class="text-xs uppercase tracking-widest text-terracotta-500 font-bold">Espace client</p>
-            <h1 class="font-display text-3xl font-semibold tracking-tight">Mes commandes</h1>
+            <p class="eyebrow text-terracotta-600">Espace client</p>
+            <h1 class="font-display text-3xl font-bold tracking-tight">Mes commandes</h1>
         </div>
     </div>
 

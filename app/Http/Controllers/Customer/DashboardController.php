@@ -21,16 +21,28 @@ class DashboardController extends Controller
     {
         $user = $request->user();
 
+        // $activeOrders = $user->orders()
+        //     ->active()
+        //     ->latest()
+        //     ->take(5)
+        //     ->get();
         $activeOrders = $user->orders()
-            ->active()
-            ->latest()
-            ->take(5)
-            ->get();
+    ->active()
+    ->withSum('items as items_quantity', 'quantity')
+    ->latest()
+    ->take(5)
+    ->get();
 
-        $recentOrders = $user->orders()
-            ->latest()
-            ->take(10)
-            ->get();
+    $recentOrders = $user->orders()
+    ->withSum('items as items_quantity', 'quantity')
+    ->latest()
+    ->take(10)
+    ->get();
+
+        // $recentOrders = $user->orders()
+        //     ->latest()
+        //     ->take(10)
+        //     ->get();
 
         $stats = [
             'total_orders'     => $user->orders()->count(),
@@ -72,7 +84,7 @@ class DashboardController extends Controller
         // Sécurité : une commande ne se voit que par son propriétaire.
         abort_unless($order->user_id === $request->user()->id, 403);
 
-        $order->load(['items.product', 'statusHistories.changedBy']);
+        $order->load(['items.product', 'statusHistories.changedBy', 'payments']);
 
         return view('customer.orders.show', compact('order'));
     }

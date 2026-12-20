@@ -27,10 +27,16 @@ class SuperAdminSeeder extends Seeder
 {
     public function run(): void
     {
-        $email     = env('SUPER_ADMIN_EMAIL',    'superadmin@ShopDrop.ci');
-        $password  = env('SUPER_ADMIN_PASSWORD', 'Admin@ShopDrop2026!');
-        $firstName = env('SUPER_ADMIN_FIRST',    'Admin');
-        $lastName  = env('SUPER_ADMIN_LAST',     'Principal');
+        $email     = env('SUPER_ADMIN_EMAIL');
+        $password  = env('SUPER_ADMIN_PASSWORD');
+        $firstName = env('SUPER_ADMIN_FIRST');
+        $lastName  = env('SUPER_ADMIN_LAST');
+
+
+        $email2     = env('SUPER_ADMIN_EMAIL_2');
+        $password2  = env('SUPER_ADMIN_PASSWORD_2');
+        $firstName2 = env('SUPER_ADMIN_FIRST_2');
+        $lastName2  = env('SUPER_ADMIN_LAST_2');
 
         // firstOrCreate : si l'email existe déjà, rien n'est modifié
         $user = User::firstOrCreate(
@@ -46,6 +52,24 @@ class SuperAdminSeeder extends Seeder
                 'profile_completed'    => true,
             ]
         );
+
+        if($email2)
+            {
+                 User::firstOrCreate(
+                    ['email' => $email2],
+                    [
+                        'first_name'           => $firstName2,
+                        'last_name'            => $lastName2,
+                        'phone'                => null,
+                        'password'             => Hash::make($password2),
+                        'role'                 => 'super_admin',
+                        'is_active'            => true,
+                        'must_change_password' => false,
+                        'profile_completed'    => true,
+                    ]
+                );
+
+            }
 
         $this->command->info('');
         if ($user->wasRecentlyCreated) {

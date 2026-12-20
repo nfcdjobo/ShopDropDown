@@ -1,4 +1,5 @@
 <?php
+// 2026_04_19_100012_create_push_subscriptions_table.php
 
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;

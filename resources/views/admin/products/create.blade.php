@@ -18,7 +18,7 @@
       method="POST"
       enctype="multipart/form-data"
       class="max-w-6xl"
-      x-data="{ type: '{{ old('type', $product->type ?? 'simple') }}' }">
+      x-data="{ type: '{{ old('type', $product->type ?? 'simple') }}', variantType: @js(old('variant_type', '')), hasColors: @js((bool) old('has_colors', false)) }">
     @csrf
 
     {{-- =============================================================
@@ -121,7 +121,7 @@
 
                     <div class="sm:col-span-2">
                         <label for="description" class="block text-xs uppercase tracking-wider font-semibold text-ink-muted mb-1.5">Description complète</label>
-                        <textarea name="description" id="description" rows="6"
+                        <textarea name="description" id="description" rows="6" data-rich-text
                                   placeholder="Description détaillée : matières, dimensions, conseils d'utilisation…"
                                   class="w-full px-4 py-3 rounded-xl bg-ivory-100 border border-transparent focus:border-terracotta-500 focus:bg-white focus:ring-2 focus:ring-terracotta-500/20 outline-none transition text-sm resize-y">{{ old('description', $product->description) }}</textarea>
                         @error('description')<p class="mt-1.5 text-xs text-red-600">{{ $message }}</p>@enderror
@@ -182,11 +182,14 @@
                 </div>
             </div>
 
+            {{-- Paiement en deux fois & frais de livraison --}}
+            @include('admin.products.partials.payment-shipping')
+
             {{-- Images --}}
             <div class="bg-white rounded-2xl ring-1 ring-ink/5 shadow-soft p-5 lg:p-6"
                  x-data="{ mainPreview: null, gallery: [] }">
                 <h2 class="font-display text-lg font-semibold mb-1">Images</h2>
-                <p class="text-xs text-ink-muted mb-5">Image principale obligatoire. Galerie : jusqu'à 10 images supplémentaires (4 Mo max chacune).</p>
+                <p class="text-xs text-ink-muted mb-5">Image principale obligatoire. Galerie : jusqu'à 10 images supplémentaires (compressées automatiquement à 500 Ko avant l'envoi).</p>
 
                 <div class="mb-5">
                     <label for="featured_image" class="block text-xs uppercase tracking-wider font-semibold text-ink-muted mb-1.5">Image principale</label>
@@ -197,7 +200,7 @@
                                 <div class="flex flex-col items-center">
                                     <i class="fa-solid fa-image text-3xl"></i>
                                     <p class="mt-3 text-sm font-semibold">Importer l'image principale</p>
-                                    <p class="text-xs mt-1">JPG, PNG, WebP · 4 Mo max.</p>
+                                    <p class="text-xs mt-1">JPG, PNG, WebP · compressée à 500 Ko avant l'envoi.</p>
                                 </div>
                             </template>
                             <template x-if="mainPreview">
@@ -240,7 +243,7 @@
 <div class="bg-white rounded-2xl ring-1 ring-ink/5 shadow-soft p-5 lg:p-6"
      x-data="{ proofs: [] }">
     <h2 class="font-display text-lg font-semibold mb-1">Preuves visuelles</h2>
-    <p class="text-xs text-ink-muted mb-5">Captures d'écran de résultats, témoignages clients, avant/après. Jusqu'à 10 images (4 Mo max chacune).</p>
+    <p class="text-xs text-ink-muted mb-5">Captures d'écran de résultats, témoignages clients, avant/après. Jusqu'à 10 images (compressées automatiquement à 500 Ko avant l'envoi).</p>
 
     <label for="proofs" class="block cursor-pointer group">
         <div class="border-2 border-dashed border-ink/15 rounded-2xl p-6 bg-ivory-100 hover:border-terracotta-500 transition-colors mb-4">
@@ -356,6 +359,35 @@
                 </div>
             </div>
 
+            {{-- Taille / pointure (produit simple uniquement) --}}
+            <div x-show="type === 'simple'" x-cloak class="bg-white rounded-2xl ring-1 ring-ink/5 shadow-soft p-5">
+                <h2 class="font-display text-lg font-semibold mb-1">Tailles / pointures / couleurs</h2>
+                <p class="text-xs text-ink-muted mb-4">Pour les vêtements, chaussures… Le client choisit avant d'ajouter au panier et le stock se gère par variante.</p>
+                <select name="variant_type" x-model="variantType" :disabled="type !== 'simple'"
+                        class="w-full px-4 h-11 rounded-xl bg-ivory-100 border border-transparent focus:border-terracotta-500 focus:bg-white focus:ring-2 focus:ring-terracotta-500/20 outline-none transition text-sm">
+                    <option value="">Aucune (pas de choix)</option>
+                    <option value="taille">Taille (S, M, L, XL…)</option>
+                    <option value="pointure">Pointure (38, 39, 40…)</option>
+                </select>
+                @error('variant_type')<p class="mt-1.5 text-xs text-red-600">{{ $message }}</p>@enderror
+
+                {{-- Couleur : en plus de la taille (chaussures, vêtements) ou seule (sacs, accessoires) --}}
+                <label class="mt-4 flex items-start gap-3 cursor-pointer">
+                    <input type="hidden" name="has_colors" value="0" :disabled="type !== 'simple'">
+                    <input type="checkbox" name="has_colors" value="1" x-model="hasColors" :disabled="type !== 'simple'"
+                           class="mt-0.5 rounded border-ink/20 text-terracotta-500 focus:ring-terracotta-500">
+                    <span>
+                        <span class="block text-sm font-semibold">Le client choisit aussi une couleur</span>
+                        <span class="block text-xs text-ink-muted mt-0.5">Ex. « 42 · Noir », « M · Rouge ». Sans taille, le client choisit seulement la couleur.</span>
+                    </span>
+                </label>
+                @error('has_colors')<p class="mt-1.5 text-xs text-red-600">{{ $message }}</p>@enderror
+
+                <p x-show="variantType || hasColors" x-cloak class="mt-3 text-xs text-ink-muted">
+                    Après la création, vous saisirez les valeurs et le stock de chacune. Le champ « Quantité » ci-dessous n'est alors plus utilisé.
+                </p>
+            </div>
+
             {{-- Stock --}}
             <div class="bg-white rounded-2xl ring-1 ring-ink/5 shadow-soft p-5">
                 <h2 class="font-display text-lg font-semibold mb-4">Stock</h2>
@@ -376,7 +408,7 @@
 
                     <div>
                         <label for="stock" class="block text-xs uppercase tracking-wider font-semibold text-ink-muted mb-1.5">Quantité *</label>
-                        <input type="number" name="stock" id="stock" required min="0"
+                        <input type="number" name="stock" id="stock" min="0" x-bind:required="!((variantType || hasColors) && type === 'simple')" x-bind:disabled="(variantType || hasColors) && type === 'simple'"
                                value="{{ old('stock', $product->stock ?? 0) }}"
                                class="w-full px-4 h-11 rounded-xl bg-ivory-100 border border-transparent focus:border-terracotta-500 focus:bg-white focus:ring-2 focus:ring-terracotta-500/20 outline-none transition text-sm font-semibold text-center">
                     </div>
